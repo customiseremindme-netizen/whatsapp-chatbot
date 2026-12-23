@@ -161,7 +161,8 @@ export async function createApp() {
         ? ["webhook", 3000]
         : auth
           ? ["auth", 30]
-          : ["api", 300];
+          : // A whole office can share one address, with an open inbox on every desk.
+            ["api", 1200];
       const key = `limit:${bucket}:${req.ip}:${Math.floor(Date.now() / 60000)}`;
       const count = (await redis.eval(
         "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",
@@ -170,7 +171,9 @@ export async function createApp() {
       )) as number;
       if (count > (limit as number)) {
         res.setHeader("Retry-After", "60");
-        res.status(429).json({ error: "Too many requests" });
+        res
+          .status(429)
+          .json({ error: "Too many requests. Wait a minute and try again." });
         return;
       }
       next();

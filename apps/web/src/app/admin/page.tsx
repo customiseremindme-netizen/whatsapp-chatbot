@@ -1,23 +1,33 @@
 "use client";
-import { SubscriptionEditor } from "../../components/subscription-editor";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Card, Alert } from "@portalflow/ui";
 import {
   PlanRecord,
-  PlanValues,
   PlatformConfiguration,
   PageResult,
 } from "@portalflow/shared";
+import {
+  AddClient,
+  ClientCard,
+  type Business,
+} from "../../components/admin/clients";
+import {
+  MessagePacks,
+  PaymentList,
+  PlanForm,
+  type AdminPayment,
+} from "../../components/admin/commerce";
+import {
+  PaymentSetup,
+  SetupOverview,
+  WhatsAppSetup,
+  type AdminTab,
+} from "../../components/admin/setup";
+import { Pager } from "../../components/parts";
 import { useIdentity } from "../../components/workspace";
 import { useBranding } from "../../components/branding";
 import { api, post } from "../../lib/api";
-type Business = {
-  id: string;
-  name: string;
-  suspendedAt: string | null;
-  _count: { memberships: number; contacts: number; conversations: number };
-};
 type User = { id: string; name: string; email: string; platformAdmin: boolean };
 type Audit = {
   id: string;
@@ -27,29 +37,33 @@ type Audit = {
   createdAt: string;
   details: unknown;
 };
-const tabs = [
+const tabs: AdminTab[] = [
   "Overview",
   "Businesses",
-  "Users",
+  "Payments",
   "Plans",
+  "Message packs",
+  "Payment setup",
+  "WhatsApp setup",
+  "Users",
   "Configuration",
   "Audit logs",
-] as const;
-type Tab = (typeof tabs)[number];
-const emptyPlan: PlanValues = {
-  name: "New plan",
-  monthlyPaise: 99900,
-  yearlyPaise: 999000,
-  maxNumbers: 1,
-  maxMembers: 1,
-  maxContacts: 1000,
-  maxBots: 5,
-  archived: false,
+];
+const totals: Record<string, string> = {
+  tenants: "Workspaces",
+  suspended: "Suspended",
+  users: "Users",
+  contacts: "Contacts",
+  messages: "Messages",
+  flows: "Chatbots",
+  pendingInbound: "Messages waiting",
+  failedMessages: "Messages failed",
+  pendingEmails: "Emails waiting",
 };
 export default function Admin() {
   const me = useIdentity(),
     client = useQueryClient();
-  const [tab, setTab] = useState<Tab>("Overview"),
+  const [tab, setTab] = useState<AdminTab>("Overview"),
     [search, setSearch] = useState(""),
     [draftSearch, setDraftSearch] = useState(""),
     [page, setPage] = useState(1),
@@ -72,6 +86,11 @@ export default function Admin() {
     queryKey: ["admin", "users", page, search],
     queryFn: () => api<PageResult<User>>("/admin/users" + query),
     enabled: enabled && tab === "Users",
+  });
+  const payments = useQuery({
+    queryKey: ["admin", "payments", page, search],
+    queryFn: () => api<PageResult<AdminPayment>>("/admin/payments" + query),
+    enabled: enabled && tab === "Payments",
   });
   const plans = useQuery({
     queryKey: ["admin", "plans"],
@@ -106,14 +125,24 @@ export default function Admin() {
         not have platform access.
       </Alert>
     );
+  function open(next: AdminTab) {
+    setTab(next);
+    setPage(1);
+    setSearch("");
+    setDraftSearch("");
+    setError("");
+    setNotice("");
+  }
   const result =
     tab === "Businesses"
       ? businesses
-      : tab === "Users"
-        ? users
-        : tab === "Audit logs"
-          ? audits
-          : null;
+      : tab === "Payments"
+        ? payments
+        : tab === "Users"
+          ? users
+          : tab === "Audit logs"
+            ? audits
+            : null;
   const queryError =
     tab === "Overview"
       ? overview.error
@@ -130,8 +159,8 @@ export default function Admin() {
         </p>
         <h1 className="mt-2 text-3xl font-bold">Administration</h1>
         <p className="mt-2 text-slate-500">
-          Manage businesses and platform settings. Changes are recorded in the
-          audit log.
+          Run your clients, prices, payments and WhatsApp numbers from here.
+          Every change is recorded in the audit log.
         </p>
       </div>
       <nav
@@ -142,14 +171,8 @@ export default function Admin() {
           <Button
             key={item}
             variant={tab === item ? "default" : "outline"}
-            onClick={() => {
-              setTab(item);
-              setPage(1);
-              setSearch("");
-              setDraftSearch("");
-              setError("");
-              setNotice("");
-            }}
+            aria-pressed={tab === item}
+            onClick={() => open(item)}
           >
             {item}
           </Button>
@@ -164,29 +187,32 @@ export default function Admin() {
       {queryError && <Alert>{queryError.message}</Alert>}
       {tab === "Overview" && (
         <>
+          <SetupOverview open={open} />
           {overview.isPending ? (
             <p role="status">Loading platform totals…</p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-3">
-              {Object.entries(overview.data ?? {}).map(([name, value]) => (
-                <Card key={name}>
-                  <h2 className="text-sm capitalize text-slate-500">
-                    {name.replace(/([A-Z])/g, " $1")}
-                  </h2>
-                  <p className="mt-2 text-3xl font-semibold">
-                    {value.toLocaleString("en-IN")}
-                  </p>
-                </Card>
-              ))}
-            </div>
+            <Card>
+              <h2 className="mb-4 text-lg font-semibold">Totals</h2>
+              <dl className="grid grid-cols-2 gap-5 sm:grid-cols-5">
+                {Object.entries(overview.data ?? {}).map(([name, value]) => (
+                  <div key={name}>
+                    <dt className="text-sm text-slate-500">
+                      {totals[name] ?? name}
+                    </dt>
+                    <dd className="mt-1 text-xl font-semibold">
+                      {value.toLocaleString("en-IN")}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
           )}
-          <p className="text-sm text-slate-500">
-            Counts come from stored records. Pending jobs are not a worker
-            uptime check. Live Meta delivery, billing collection and campaigns
-            are not available in this release.
-          </p>
         </>
       )}
+      {tab === "Businesses" && <AddClient />}
+      {tab === "Payment setup" && <PaymentSetup />}
+      {tab === "WhatsApp setup" && <WhatsAppSetup />}
+      {tab === "Message packs" && <MessagePacks />}
       {result && (
         <>
           <form
@@ -209,65 +235,11 @@ export default function Admin() {
           {result.data?.total === 0 && <Card>No matching records.</Card>}
           {tab === "Businesses" &&
             businesses.data?.items.map((business) => (
-              <Card key={business.id}>
-                <div className="flex flex-wrap justify-between gap-4">
-                  <div>
-                    <h2 className="font-semibold">{business.name}</h2>
-                    <p className="text-sm text-slate-500">
-                      {business.suspendedAt ? "Suspended" : "Active"} ·{" "}
-                      {business._count.memberships} members ·{" "}
-                      {business._count.contacts} contacts ·{" "}
-                      {business._count.conversations} conversations
-                    </p>
-                  </div>
-                </div>
-                <form
-                  className="mt-4 flex flex-wrap gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const reason = String(
-                      new FormData(e.currentTarget).get("reason"),
-                    );
-                    if (
-                      !window.confirm(
-                        `${business.suspendedAt ? "Reactivate" : "Suspend"} ${business.name}? Suspension signs out this workspace’s sessions.`,
-                      )
-                    )
-                      return;
-                    void mutate(
-                      () =>
-                        api(`/admin/tenants/${business.id}/status`, {
-                          method: "PATCH",
-                          body: JSON.stringify({
-                            suspended: !business.suspendedAt,
-                            reason,
-                          }),
-                        }),
-                      business.suspendedAt
-                        ? "Business reactivated. Members can sign in again."
-                        : "Business suspended and sessions revoked.",
-                    );
-                  }}
-                >
-                  <Input
-                    className="max-w-lg"
-                    name="reason"
-                    aria-label={`Reason for ${business.name}`}
-                    placeholder="Reason for this access change"
-                    required
-                    minLength={3}
-                    maxLength={500}
-                  />
-                  <Button
-                    disabled={busy}
-                    variant={business.suspendedAt ? "outline" : "destructive"}
-                  >
-                    {business.suspendedAt ? "Reactivate" : "Suspend"}
-                  </Button>
-                </form>
-                <SubscriptionEditor tenantId={business.id} />
-              </Card>
+              <ClientCard key={business.id} business={business} />
             ))}
+          {tab === "Payments" && payments.data && (
+            <PaymentList data={payments.data} />
+          )}
           {tab === "Users" &&
             users.data?.items.map((user) => (
               <Card key={user.id}>
@@ -295,34 +267,22 @@ export default function Admin() {
                 </pre>
               </Card>
             ))}
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            <span>Page {page}</span>
-            <Button
-              variant="outline"
-              disabled={!result.data || page * 20 >= result.data.total}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
+          <Pager
+            page={page}
+            setPage={setPage}
+            hasNext={!!result.data && page * 20 < result.data.total}
+          />
         </>
       )}
       {tab === "Plans" && (
         <>
           <Card>
-            <h2 className="font-semibold">Commercial plan catalogue</h2>
+            <h2 className="font-semibold">Plans your clients can buy</h2>
             <p className="mt-2 text-sm text-slate-500">
-              Prices and limits are saved here. Assign a manual access grant
-              under Businesses to enforce contact, chatbot and team limits.
-              Existing grants retain their snapshot until reassigned. Payments
-              are not implemented; editing a plan never charges a customer.
+              A new price or limit applies to new purchases. Clients who already
+              pay keep the price and limits they bought. Archive a plan to stop
+              selling it. A plan that costs ₹0 is hidden from clients, unless it
+              is the free plan for every new client.
             </p>
           </Card>
           {plans.isPending && <p role="status">Loading plans…</p>}
@@ -373,102 +333,6 @@ export default function Admin() {
         />
       )}
     </div>
-  );
-}
-function PlanForm({
-  plan,
-  busy,
-  save,
-}: {
-  plan?: PlanRecord;
-  busy: boolean;
-  save: (values: PlanValues) => Promise<void>;
-}) {
-  const initial = plan ?? emptyPlan;
-  return (
-    <Card>
-      <h2 className="mb-4 text-lg font-semibold">
-        {plan ? plan.name : "Add a plan"}
-      </h2>
-      <form
-        className="grid gap-4 sm:grid-cols-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = new FormData(e.currentTarget);
-          void save({
-            name: String(form.get("name")),
-            monthlyPaise: Math.round(Number(form.get("monthly")) * 100),
-            yearlyPaise: Math.round(Number(form.get("yearly")) * 100),
-            maxNumbers: Number(form.get("maxNumbers")),
-            maxMembers: Number(form.get("maxMembers")),
-            maxContacts: Number(form.get("maxContacts")),
-            maxBots: Number(form.get("maxBots")),
-            archived: form.get("archived") === "on",
-          });
-        }}
-      >
-        <label>
-          Plan name
-          <Input
-            name="name"
-            defaultValue={initial.name}
-            required
-            maxLength={60}
-          />
-        </label>
-        <label>
-          Monthly price (INR)
-          <Input
-            name="monthly"
-            type="number"
-            min={0}
-            step="0.01"
-            defaultValue={initial.monthlyPaise / 100}
-            required
-          />
-        </label>
-        <label>
-          Yearly price (INR)
-          <Input
-            name="yearly"
-            type="number"
-            min={0}
-            step="0.01"
-            defaultValue={initial.yearlyPaise / 100}
-            required
-          />
-        </label>
-        {(
-          [
-            ["maxNumbers", "WhatsApp numbers"],
-            ["maxMembers", "Team members"],
-            ["maxContacts", "Contacts"],
-            ["maxBots", "Chatbots"],
-          ] as const
-        ).map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <Input
-              name={key}
-              type="number"
-              min={1}
-              step={1}
-              defaultValue={initial[key]}
-              required
-            />
-          </label>
-        ))}
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            name="archived"
-            defaultChecked={initial.archived}
-          />
-          Archived
-        </label>
-        <Button disabled={busy}>{plan ? "Save plan" : "Create plan"}</Button>
-      </form>
-    </Card>
   );
 }
 function ConfigurationForm({

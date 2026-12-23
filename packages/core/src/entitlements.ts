@@ -154,7 +154,7 @@ export async function assertActive(
   const summary = await subscriptionSummary(tx, tenantId);
   if (!summary.active)
     throw new EntitlementError(
-      "Workspace access is inactive or expired. Open Plan and billing to renew, or contact support.",
+      "Workspace access is inactive or expired. Open Plan and usage to renew, or contact support.",
     );
   return summary;
 }
@@ -172,11 +172,11 @@ export async function assertCapacity(
       : 0);
   if (used >= summary.limits[resource])
     throw new EntitlementError(
-      `${resource === "numbers" ? "WhatsApp numbers" : resource} limit reached (${summary.limits[resource]}). Upgrade in Plan and billing, or remove unused items.`,
+      `${resource === "numbers" ? "WhatsApp numbers" : resource} limit reached (${summary.limits[resource]}). Upgrade in Plan and usage, or remove unused items.`,
     );
 }
 export const QUOTA_MESSAGE =
-  "Monthly message limit reached. Buy more messages or upgrade in Plan and billing.";
+  "Monthly message limit reached. Buy more messages or upgrade in Plan and usage.";
 /**
  * Reserve one real WhatsApp message. The plan allowance is used first, then purchased messages.
  * The caller holds the tenant lock, so two workers can never spend the same message.

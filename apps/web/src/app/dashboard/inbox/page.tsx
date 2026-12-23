@@ -112,8 +112,7 @@ export default function Inbox() {
         <div>
           <h1 className="text-3xl font-bold">Team inbox</h1>
           <p className="mt-2 text-sm text-slate-500">
-            Mock WhatsApp ·{" "}
-            {live ? "Live updates connected" : "Polling every 10 seconds"}
+            {live ? "Live updates connected" : "Updates every 10 seconds"}
           </p>
         </div>
         {writable && (
@@ -170,7 +169,8 @@ export default function Inbox() {
           </div>
           <Button disabled={busy}>Receive test message</Button>
           <p className="w-full text-xs text-slate-500">
-            Requires the dedicated worker. No message is sent to a real phone.
+            Tests your chatbot without WhatsApp. No message is sent to a real
+            phone, and nothing is counted from your plan.
           </p>
         </form>
       )}
@@ -223,7 +223,7 @@ export default function Inbox() {
           )}
           {list.data?.total === 0 && (
             <p className="py-10 text-center text-sm text-slate-500">
-              No conversations yet. Simulate a customer message to begin.
+              No conversations yet. Press Simulate incoming to try your chatbot.
             </p>
           )}
           <div className="max-h-[460px] space-y-2 overflow-y-auto">
@@ -255,9 +255,10 @@ export default function Inbox() {
                 <p className="mt-1 truncate text-xs text-slate-500">
                   {c.messages[0]?.text ?? "No messages"}
                 </p>
-                <p className="mt-2 text-[10px] text-slate-400">
-                  {c.status} ·{" "}
-                  {c.humanTakeover ? "Human takeover" : "No human takeover"}
+                <p className="mt-2 text-[10px] text-slate-500">
+                  {c.status === "OPEN" ? "Open" : "Closed"} ·{" "}
+                  {c.humanTakeover ? "Team is replying" : "Chatbot is replying"}
+                  {!c.connectionId && " · Test"}
                 </p>
               </button>
             ))}
@@ -433,8 +434,11 @@ export default function Inbox() {
                   </Button>
                 </div>
                 <p className="mt-2 text-[10px] text-slate-500">
-                  Mock delivery. Replies require an open 24-hour service window
-                  and enable human takeover.
+                  {current.connectionId
+                    ? "Sent on WhatsApp. "
+                    : "Test conversation, so nothing is sent to a real phone. "}
+                  Replying pauses the chatbot here. WhatsApp allows replies for
+                  24 hours after the customer’s last message.
                 </p>
               </form>
             </section>

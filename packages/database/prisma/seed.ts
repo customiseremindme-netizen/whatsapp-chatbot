@@ -2,6 +2,7 @@ import "dotenv/config";
 import { createDatabase } from "../src";
 import { hash } from "argon2";
 import { quotationFlow } from "../../shared/src";
+import { ensureCatalogue } from "../../core/src/defaults";
 if (process.env.NODE_ENV === "production")
   throw new Error("Development seed is forbidden in production");
 const password = process.env.SEED_PASSWORD;
@@ -30,24 +31,7 @@ async function main() {
     throw new Error(
       "Development admin email already belongs to a regular account; refusing automatic promotion",
     );
-  for (const [name, monthlyPaise, maxMembers, maxNumbers] of [
-    ["STARTER", 99900, 1, 1],
-    ["GROWTH", 249900, 3, 1],
-    ["BUSINESS", 599900, 10, 3],
-  ] as const) {
-    if (!(await db.subscriptionPlan.findFirst({ where: { name } })))
-      await db.subscriptionPlan.create({
-        data: {
-          name,
-          monthlyPaise,
-          yearlyPaise: monthlyPaise * 12,
-          maxMembers,
-          maxNumbers,
-          maxContacts: 1000,
-          maxBots: 5,
-        },
-      });
-  }
+  await ensureCatalogue(db);
   for (const [email, name, workspace] of [
     ["owner@lotus.example", "Priya Raman", "Lotus Studio"],
     ["owner@cedar.example", "Arjun Shah", "Cedar Services"],
@@ -88,7 +72,7 @@ async function main() {
         name: "Sample Customer",
         source: "development-seed",
         tags: ["Demo"],
-        notes: "Development sample for the mock WhatsApp inbox.",
+        notes: "Development sample.",
       },
       update: {},
     });
@@ -107,7 +91,7 @@ async function main() {
         idempotencyKey: "seed:welcome",
         direction: "INBOUND",
         status: "RECEIVED",
-        text: "Hello! This is a sample customer conversation. Try replying through the mock provider.",
+        text: "Hello! This is a sample customer conversation. Try replying to it.",
         providerId: `mock-seed-${tenantId}`,
         events: { create: { status: "RECEIVED" } },
       },

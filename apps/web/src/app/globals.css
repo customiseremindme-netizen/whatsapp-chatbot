@@ -32,6 +32,8 @@ select {
   border-radius: 0.5rem;
   padding: 0.65rem 0.8rem;
   background: transparent;
+  font-size: 0.875rem;
+  font-weight: 400;
   outline: none;
 }
 .input:focus {
@@ -41,11 +43,18 @@ select {
 .dark .input {
   border-color: #475569;
 }
-label {
-  display: block;
-  font-size: 0.875rem;
-  font-weight: 600;
-  margin-bottom: 0.4rem;
+/* In the base layer, so a class on one label can still change it. */
+@layer base {
+  label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+  }
+}
+label > .input,
+label > span > .input {
+  margin-top: 0.4rem;
 }
 a,
 button,

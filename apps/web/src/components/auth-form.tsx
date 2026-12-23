@@ -79,11 +79,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
             Great customer relationships start with a great team.
           </h1>
           <p className="mt-6 text-slate-400">
-            One workspace. Clear roles. A foundation you can trust.
+            Your chatbot answers first. Your team takes over when it matters.
           </p>
         </div>
         <p className="text-sm text-slate-400">
-          Account foundation · Development release
+          Start free. Upgrade when you grow.
         </p>
       </section>
       <section className="flex items-center justify-center p-6">

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { BillingInterval } from "./admin";
+import type { BillingInterval, SubscriptionSummary } from "./admin";
 const interval = z.enum(["MONTHLY", "YEARLY"]);
 /** Values copied from another website often carry spaces or line breaks. */
 const pasted = (max: number) =>
@@ -147,6 +147,43 @@ export interface PaymentRecord {
   provider: string;
   reference: string | null;
   paidAt: string;
+}
+export interface PlanOffer {
+  id: string;
+  name: string;
+  description: string;
+  monthlyPaise: number;
+  yearlyPaise: number;
+  maxNumbers: number;
+  maxMembers: number;
+  maxContacts: number;
+  maxBots: number;
+  monthlyMessages: number;
+  isDefault: boolean;
+}
+export interface PackOffer {
+  id: string;
+  name: string;
+  messages: number;
+  pricePaise: number;
+}
+export interface PricingCatalogue {
+  plans: PlanOffer[];
+  packs: PackOffer[];
+  taxPercent: number;
+}
+export interface BillingOverview extends PricingCatalogue {
+  subscription: SubscriptionSummary;
+  paymentMode: "RAZORPAY" | "MOCK" | "NONE";
+  testMode: boolean;
+  pendingCheckout: CheckoutRecord | null;
+  renewal: {
+    status: "ACTIVE" | "PAST_DUE";
+    totalPaise: number;
+    interval: BillingInterval | null;
+    nextPaymentAt: string | null;
+    cancelled: boolean;
+  } | null;
 }
 export interface CheckoutRecord {
   id: string;

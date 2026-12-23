@@ -1,64 +1,54 @@
 import Link from "next/link";
-import { ArrowRight, Layers, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, Bot, ShieldCheck, Users } from "lucide-react";
 import { Button, Card } from "@portalflow/ui";
-import { BrandName } from "../components/branding";
+import { SiteFooter, SiteHeader } from "../components/site";
 export default function Home() {
   return (
     <>
-      <header className="mx-auto flex max-w-6xl items-center justify-between p-6">
-        <Link className="flex items-center gap-2 text-xl font-bold" href="/">
-          <Layers className="text-blue-600" />
-          <BrandName />
-        </Link>
-        <nav className="flex gap-3">
-          <Button asChild variant="ghost">
-            <Link href="/login">Sign in</Link>
-          </Button>
-          <Button asChild>
-            <Link href="/register">Create workspace</Link>
-          </Button>
-        </nav>
-      </header>
+      <SiteHeader />
       <main className="mx-auto max-w-6xl px-6 py-20">
         <div className="max-w-3xl">
           <p className="mb-6 text-sm font-semibold uppercase tracking-widest text-blue-600">
-            Your business. Connected.
+            WhatsApp chatbot and team inbox
           </p>
           <h1 className="text-5xl font-bold leading-tight tracking-tight sm:text-7xl">
-            A better home for your customer conversations.
+            Answer every WhatsApp enquiry, even when you are busy.
           </h1>
           <p className="my-8 max-w-xl text-lg leading-relaxed text-slate-500">
-            Bring your team into one secure workspace. PortalFlow is building
-            the foundations for thoughtful WhatsApp automation.
+            Build a chatbot without code. It replies at once, collects the
+            customer’s details, and hands the conversation to your team when a
+            person is needed.
           </p>
-          <Button asChild>
-            <Link href="/register">
-              Start your workspace <ArrowRight size={18} />
-            </Link>
-          </Button>
-          <p className="mt-4 text-sm text-slate-500">
-            Development release · Workspaces and mock inbox available
-          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild>
+              <Link href="/register">
+                Start free <ArrowRight size={18} />
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/pricing">See pricing</Link>
+            </Button>
+          </div>
         </div>
         <div className="mt-20 grid gap-6 md:grid-cols-3">
           {[
             [
-              ShieldCheck,
-              "Private by design",
-              "Membership checks protect every workspace request.",
+              Bot,
+              "Chatbots without code",
+              "Start from ten ready templates, change the words, and test before you publish.",
             ],
             [
               Users,
-              "A place for your team",
-              "Invite colleagues and set the right level of access.",
+              "One shared inbox",
+              "Your team sees every conversation, takes over from the chatbot, and leaves notes.",
             ],
             [
-              Layers,
-              "Ready for the next chapter",
-              "Build a workflow, test it through the mock provider and capture leads in your shared inbox.",
+              ShieldCheck,
+              "Official and private",
+              "Uses the official WhatsApp Business Platform. Every business sees only its own data.",
             ],
           ].map(([Icon, title, body]) => {
-            const Glyph = Icon as typeof Layers;
+            const Glyph = Icon as typeof Users;
             return (
               <Card key={String(title)}>
                 <Glyph className="mb-5 text-blue-600" />
@@ -71,9 +61,7 @@ export default function Home() {
           })}
         </div>
       </main>
-      <footer className="mx-auto max-w-6xl border-t border-slate-200 p-6 text-sm text-slate-500">
-        PortalFlow · Independent software. No Meta partnership claimed.
-      </footer>
+      <SiteFooter />
     </>
   );
 }

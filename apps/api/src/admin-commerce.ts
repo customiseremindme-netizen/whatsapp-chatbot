@@ -128,9 +128,10 @@ export class AdminCommerceController {
         select: { monthlyPaise: true, yearlyPaise: true, interval: true },
       }),
       db.emailOutbox.count({
-        where: { sentAt: null, attempts: { lt: 5 }, createdAt: { lt: late } },
+        // An email that failed before is waiting for its next try, not for the worker.
+        where: { sentAt: null, attempts: 0, createdAt: { lt: late } },
       }),
-      db.emailOutbox.count({ where: { sentAt: null, attempts: { gte: 5 } } }),
+      db.emailOutbox.count({ where: { sentAt: null, attempts: { gte: 3 } } }),
       db.inboundEvent.count({
         where: { status: "PENDING", receivedAt: { lt: late } },
       }),

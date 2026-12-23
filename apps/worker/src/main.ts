@@ -5,6 +5,7 @@ import {
   drainMessaging,
   MockWhatsAppProvider,
   processScheduledExecutions,
+  runBillingAutomation,
 } from "@portalflow/core";
 import Redis from "ioredis";
 const db = createDatabase();
@@ -34,7 +35,8 @@ const worker = new Worker(
   "email-outbox",
   async () => {
     if (process.env.EMAIL_DELIVERY_ENABLED === "false") return;
-    // The transaction lock lets multiple worker processes safely drain the outbox.
+    // Failed emails wait longer each time (9 seconds up to half a day), so a mail server
+    // that is down for an hour loses nothing. The transaction lock lets multiple worker processes safely drain the outbox.
     await db.$transaction(
       async (tx) => {
         const rows = await tx.$queryRaw<
@@ -44,7 +46,7 @@ const worker = new Worker(
             subject: string;
             text: string;
           }>
-        >`SELECT id, recipient, subject, text FROM "EmailOutbox" WHERE "sentAt" IS NULL AND attempts < 5 ORDER BY "createdAt" LIMIT 10 FOR UPDATE SKIP LOCKED`;
+        >`SELECT id, recipient, subject, text FROM "EmailOutbox" WHERE "sentAt" IS NULL AND attempts < 8 AND "createdAt" <= now() - (power(4, attempts) - 1) * interval '3 seconds' ORDER BY "createdAt" LIMIT 10 FOR UPDATE SKIP LOCKED`;
         for (const row of rows) {
           try {
             await smtp.sendMail({
@@ -128,7 +130,34 @@ void messagingQueue.upsertJobScheduler(
     },
   },
 );
+const billingQueue = new Queue("billing", { connection });
+const billingWorker = new Worker(
+  "billing",
+  async () => {
+    const { failures } = await runBillingAutomation(db);
+    if (failures.length)
+      console.error(
+        JSON.stringify({ event: "billing.check_failed", checkouts: failures }),
+      );
+  },
+  { connection, concurrency: 1 },
+);
+billingWorker.on("failed", (_job, error) =>
+  console.error(
+    JSON.stringify({ event: "billing.job_failed", error: error.name }),
+  ),
+);
+billingWorker.on("error", () =>
+  console.error(JSON.stringify({ event: "billing.worker_error" })),
+);
+void billingQueue.upsertJobScheduler(
+  "billing-automation",
+  { every: 60000 },
+  { name: "run", data: {}, opts: { removeOnComplete: 10, removeOnFail: 20 } },
+);
 async function shutdown() {
+  await billingWorker.close();
+  await billingQueue.close();
   await messagingWorker.close();
   await messagingQueue.close();
   events.disconnect();

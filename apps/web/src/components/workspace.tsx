@@ -3,7 +3,13 @@ import { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Identity, Workspace } from "@portalflow/shared";
+import {
+  canManage,
+  Identity,
+  SubscriptionSummary,
+  WhatsAppConnectionRecord,
+  Workspace,
+} from "@portalflow/shared";
 import { Button, Alert } from "@portalflow/ui";
 import {
   Layers,
@@ -18,10 +24,14 @@ import {
   Menu,
   Moon,
   LogOut,
+  CreditCard,
+  Smartphone,
   ChevronRight,
 } from "lucide-react";
 import { BrandName, SupportLink } from "./branding";
+import { Notice } from "./parts";
 import { api, post, ApiError } from "../lib/api";
+import { count } from "../lib/format";
 const IdentityContext = createContext<Identity | null>(null);
 export function useIdentity() {
   const identity = useContext(IdentityContext);
@@ -80,11 +90,12 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     { href: "/dashboard/inbox", title: "Inbox", icon: MessageSquare },
     { href: "/dashboard/contacts", title: "Contacts", icon: ContactRound },
     { href: "/dashboard/bots", title: "Chatbot Builder", icon: Workflow },
+    { href: "/dashboard/whatsapp", title: "WhatsApp number", icon: Smartphone },
     { href: "/dashboard/leads", title: "Leads", icon: Target },
     { href: "/dashboard/team", title: "Team", icon: Users },
     { href: "/dashboard/settings", title: "Settings", icon: Settings },
     { href: "/dashboard/security", title: "Security", icon: Shield },
-    { href: "/dashboard/billing", title: "Plan and usage", icon: Settings },
+    { href: "/dashboard/billing", title: "Plan and usage", icon: CreditCard },
   ];
   if (me.data.user.platformAdmin)
     nav.push({ href: "/admin", title: "Platform admin", icon: Shield });
@@ -92,7 +103,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     <IdentityContext.Provider value={me.data}>
       <div className="min-h-screen">
         <aside
-          className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-30 w-64 flex-col border-r border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950 lg:flex`}
+          className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-30 w-64 flex-col overflow-y-auto border-r print:hidden border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950 lg:flex`}
         >
           <Link
             href="/dashboard"
@@ -104,13 +115,13 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <SupportLink />
           <label
             htmlFor="workspace-switcher"
-            className="mt-8 text-xs uppercase tracking-wider text-slate-500"
+            className="mt-5 text-xs uppercase tracking-wider text-slate-500"
           >
             Workspace
           </label>
           <select
             id="workspace-switcher"
-            className="input mb-8 text-sm"
+            className="input mb-5 shrink-0 text-sm"
             value={me.data.tenant.id}
             onChange={(e) => void switchSpace(e.target.value)}
           >
@@ -120,7 +131,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               </option>
             ))}
           </select>
-          <nav className="space-y-2">
+          <nav className="space-y-1">
             {nav.map(({ href, title, icon: Icon }) => (
               <Link
                 key={href}
@@ -132,21 +143,13 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                     ? "page"
                     : undefined
                 }
-                className={`flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium ${path === href || (href !== "/dashboard" && path.startsWith(href + "/")) ? "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900"}`}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${path === href || (href !== "/dashboard" && path.startsWith(href + "/")) ? "bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-900"}`}
               >
                 <Icon size={19} />
                 {title}
               </Link>
             ))}
           </nav>
-          <div className="mt-auto rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-500 dark:bg-slate-900">
-            <span className="font-semibold text-slate-700 dark:text-slate-300">
-              Local development release
-            </span>
-            <p className="mt-1">
-              Mock WhatsApp and published workflows run locally.
-            </p>
-          </div>
         </aside>
         {open && (
           <button
@@ -155,8 +158,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             onClick={() => setOpen(false)}
           />
         )}
-        <div className="lg:pl-64">
-          <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/95 px-6 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
+        <div className="lg:pl-64 print:pl-0">
+          <header className="sticky top-0 z-10 flex h-20 items-center justify-between border-b border-slate-200 bg-white/95 px-6 print:hidden backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
             <div className="flex items-center gap-3">
               <Button
                 variant="ghost"
@@ -222,8 +225,13 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                 <Alert>{error}</Alert>
               </div>
             )}
+            <AccountAlerts
+              tenantId={me.data.tenant.id}
+              manager={canManage(me.data.role)}
+              path={path}
+            />
             {!me.data.user.emailVerifiedAt && (
-              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <div className="print:hidden mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                 <p>Verify your email to invite team members.</p>
                 <Button
                   variant="outline"
@@ -252,5 +260,75 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </IdentityContext.Provider>
+  );
+}
+/** Problems that stop the chatbot from answering, on every page until they are fixed. */
+function AccountAlerts({
+  tenantId,
+  manager,
+  path,
+}: {
+  tenantId: string;
+  manager: boolean;
+  path: string;
+}) {
+  const plan = useQuery({
+    queryKey: ["subscription", tenantId],
+    queryFn: () => api<SubscriptionSummary>("/billing/subscription"),
+    refetchInterval: 60000,
+  });
+  const numbers = useQuery({
+    queryKey: ["connections", tenantId],
+    queryFn: () => api<WhatsAppConnectionRecord[]>("/whatsapp/connections"),
+    enabled: manager,
+    refetchInterval: 60000,
+  });
+  const alerts: { text: string; href: string; link: string }[] = [];
+  const broken = numbers.data?.find((n) => n.status !== "ACTIVE");
+  if (broken && path !== "/dashboard/whatsapp")
+    alerts.push({
+      text: `${broken.displayPhone} needs attention. The chatbot may not be answering on it.`,
+      href: "/dashboard/whatsapp",
+      link: "Fix it",
+    });
+  if (plan.data && path !== "/dashboard/billing") {
+    const { active, status, messages, limits, previousPlanName, planName } =
+      plan.data;
+    const upgrade = { href: "/dashboard/billing", link: "See options" };
+    if (!active)
+      alerts.push({
+        text: `This workspace is ${status === "PAUSED" ? "paused" : "stopped"}. The chatbot and replies are off.`,
+        ...upgrade,
+      });
+    else if (messages.remaining <= 0)
+      alerts.push({
+        text: "This month’s messages are finished, so the chatbot has stopped replying.",
+        ...upgrade,
+      });
+    else if (messages.remaining <= limits.messages * 0.2)
+      alerts.push({
+        text: `Only ${count(messages.remaining)} messages are left this month.`,
+        ...upgrade,
+      });
+    if (active && previousPlanName)
+      alerts.push({
+        text: `Your ${previousPlanName} plan ended. You are now on ${planName}.`,
+        ...upgrade,
+      });
+  }
+  if (!alerts.length) return null;
+  return (
+    <div className="mb-6 space-y-3 print:hidden">
+      {alerts.map((alert) => (
+        <Notice key={alert.text} tone="warning">
+          {alert.text}{" "}
+          {manager && (
+            <Link href={alert.href} className="font-semibold underline">
+              {alert.link}
+            </Link>
+          )}
+        </Notice>
+      ))}
+    </div>
   );
 }

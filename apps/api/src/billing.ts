@@ -119,13 +119,24 @@ export class BillingController {
   @Get("overview") async overview(@Req() req: AuthRequest) {
     const { db } = this.database,
       { tenantId } = req.auth;
-    const [subscription, offers, mode, razorpay, current] = await Promise.all([
-      this.get(req),
-      catalogue(this.database),
-      paymentMode(db),
-      readIntegration(db, "razorpay"),
-      db.tenantSubscription.findUnique({ where: { tenantId } }),
-    ]);
+    const [subscription, offers, mode, razorpay, current, pending] =
+      await Promise.all([
+        this.get(req),
+        catalogue(this.database),
+        paymentMode(db),
+        readIntegration(db, "razorpay"),
+        db.tenantSubscription.findUnique({ where: { tenantId } }),
+        db.billingCheckout.findFirst({
+          where: {
+            tenantId,
+            status: "PENDING",
+            cancelState: null,
+            url: { not: null },
+            createdAt: { gt: new Date(Date.now() - 86400000) },
+          },
+          orderBy: { createdAt: "desc" },
+        }),
+      ]);
     const checkout = current?.checkoutId
       ? await db.billingCheckout.findFirst({
           where: { id: current.checkoutId, tenantId },
@@ -136,6 +147,8 @@ export class BillingController {
       ...offers,
       paymentMode: mode,
       testMode: mode === "MOCK" || !!razorpay?.keyId.startsWith("rzp_test_"),
+      pendingCheckout:
+        pending && canManage(req.auth.role) ? view(pending) : null,
       renewal:
         checkout && ["ACTIVE", "PAST_DUE"].includes(checkout.status)
           ? {

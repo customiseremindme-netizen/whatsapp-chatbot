@@ -174,7 +174,7 @@ test("admin assigns a manual plan and owner sees an enforced contact limit", asy
       .getByRole("link", { name: "Plan and usage", exact: true })
       .click();
     await expect(
-      page.getByRole("heading", { name: plan, exact: true }),
+      page.getByRole("heading", { name: plan, exact: true, level: 2 }),
     ).toBeVisible();
     await page.getByRole("link", { name: "Contacts", exact: true }).click();
     for (const [name, phone] of [
@@ -198,6 +198,27 @@ test("admin assigns a manual plan and owner sees an enforced contact limit", asy
       page.getByRole("alert").filter({ hasText: "contacts limit reached" }),
     ).toBeVisible();
   } finally {
+    // Take the test plan off sale, so it does not stay on the pricing page.
+    const csrf = (await context.cookies()).find((c) => c.name === "pf_csrf");
+    const plans = await (
+      await operator.request.get("http://localhost:3000/api/v1/admin/plans")
+    ).json();
+    const created = plans.find((p: { name: string }) => p.name === plan);
+    if (created && csrf) {
+      const { id, currency, createdAt, updatedAt, ...values } = created;
+      void [currency, createdAt, updatedAt];
+      const archived = await operator.request.patch(
+        `http://localhost:3000/api/v1/admin/plans/${id}`,
+        {
+          headers: {
+            Origin: "http://localhost:3000",
+            "X-CSRF-Token": csrf.value,
+          },
+          data: { ...values, archived: true },
+        },
+      );
+      expect(archived.status()).toBe(200);
+    }
     await context.close();
   }
 });

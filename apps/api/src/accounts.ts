@@ -257,14 +257,21 @@ export class Accounts {
     });
     const path =
       purpose === "RESET_PASSWORD" ? "reset-password" : "verify-email";
+    const brand =
+      (
+        await tx.platformConfiguration.findUnique({
+          where: { id: "global" },
+          select: { brandName: true },
+        })
+      )?.brandName ?? "PortalFlow";
     await tx.emailOutbox.create({
       data: {
         recipient: email,
         subject:
           welcome?.subject ??
           (purpose === "RESET_PASSWORD"
-            ? "Reset your PortalFlow password"
-            : "Verify your PortalFlow email"),
+            ? `Reset your ${brand} password`
+            : `Verify your ${brand} email`),
         text: welcome
           ? `${welcome.intro}\n\n${config.WEB_ORIGIN}/${path}#token=${token}\n\nThis link works for 7 days. After that, use "Forgot password" on the sign-in page.`
           : `Open ${config.WEB_ORIGIN}/${path}#token=${token}. If you did not request this, ignore this email.`,

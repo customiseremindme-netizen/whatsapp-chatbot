@@ -718,6 +718,7 @@ export async function runBillingAutomation(db: PrismaClient) {
         },
       ],
     },
+    orderBy: { lastCheckedAt: { sort: "asc", nulls: "first" } },
     take: 20,
   });
   for (const checkout of cancellations)
@@ -762,8 +763,17 @@ export async function runBillingAutomation(db: PrismaClient) {
         },
         {
           status: { in: ["ACTIVE", "PAST_DUE"] },
-          currentEnd: { lt: new Date(now + 3600000) },
+          currentEnd: {
+            gt: new Date(now - 7 * DAY),
+            lt: new Date(now + 3600000),
+          },
           ...recheck,
+        },
+        {
+          // Long unpaid, but the customer can still pay. Once a day is enough.
+          status: { in: ["ACTIVE", "PAST_DUE"] },
+          currentEnd: { lte: new Date(now - 7 * DAY) },
+          lastCheckedAt: { lt: new Date(now - DAY) },
         },
       ],
     },
@@ -780,6 +790,7 @@ export async function runBillingAutomation(db: PrismaClient) {
       expiresAt: { gt: new Date(now), lt: new Date(now + 5 * DAY) },
       tenant: { suspendedAt: null },
     },
+    orderBy: { expiresAt: "asc" },
     take: 200,
   });
   for (const sub of expiring)

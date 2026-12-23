@@ -1,10 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Users, Mail, ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, CircleCheck, MessageSquare, Users } from "lucide-react";
 import { Card, Button, Alert } from "@portalflow/ui";
 import { api } from "../../lib/api";
 import { useIdentity } from "../../components/workspace";
+import { count } from "../../lib/format";
+import {
+  canManage,
+  type SubscriptionSummary,
+  type WhatsAppConnectionRecord,
+} from "@portalflow/shared";
 type Overview = {
   members: number;
   pendingInvitations: number;
@@ -16,6 +22,50 @@ export default function Overview() {
     queryKey: ["overview", me.tenant.id],
     queryFn: () => api<Overview>("/tenants/overview"),
   });
+  const manager = canManage(me.role);
+  const plan = useQuery({
+    queryKey: ["subscription", me.tenant.id],
+    queryFn: () => api<SubscriptionSummary>("/billing/subscription"),
+  });
+  const numbers = useQuery({
+    queryKey: ["connections", me.tenant.id],
+    queryFn: () => api<WhatsAppConnectionRecord[]>("/whatsapp/connections"),
+    enabled: manager,
+  });
+  const bots = useQuery({
+    queryKey: ["bots", me.tenant.id],
+    queryFn: () => api<{ publishedVersion: number | null }[]>("/bots"),
+  });
+  const steps = [
+    {
+      done: !!bots.data?.length,
+      title: "Create your chatbot",
+      text: "Start from a ready template and change the words.",
+      href: "/dashboard/bots",
+    },
+    {
+      done: !!bots.data?.some((b) => b.publishedVersion),
+      title: "Test it and publish",
+      text: "Open the chatbot, press Test, then Publish.",
+      href: "/dashboard/bots",
+    },
+    ...(manager
+      ? [
+          {
+            done: !!numbers.data?.some((n) => n.status === "ACTIVE"),
+            title: "Connect your WhatsApp number",
+            text: "Follow the steps on the page. You need a Meta business account.",
+            href: "/dashboard/whatsapp",
+          },
+          {
+            done: (data?.members ?? 0) > 1,
+            title: "Invite your team",
+            text: "Optional. Let colleagues answer from the shared inbox.",
+            href: "/dashboard/team",
+          },
+        ]
+      : []),
+  ];
   return (
     <>
       <p className="mb-2 text-sm text-slate-500">Your workspace at a glance</p>
@@ -23,7 +73,7 @@ export default function Overview() {
         Welcome, {me.user.name.split(" ")[0]}.
       </h1>
       <p className="mt-3 text-slate-500">
-        Let’s get {me.tenant.name} ready for better conversations.
+        Here is how {me.tenant.name} is doing on WhatsApp.
       </p>
       {error && (
         <div className="my-6">
@@ -33,66 +83,65 @@ export default function Overview() {
       )}
       <div className="my-8 grid gap-5 sm:grid-cols-3">
         <Card>
+          <MessageSquare className="mb-4 text-blue-600" />
+          <p className="text-sm text-slate-500">Messages left this month</p>
+          <p className="mt-2 text-3xl font-semibold">
+            {plan.data ? count(plan.data.messages.remaining) : "…"}
+          </p>
+        </Card>
+        <Card>
+          <CircleCheck className="mb-4 text-blue-600" />
+          <p className="text-sm text-slate-500">Your plan</p>
+          <p className="mt-2 text-3xl font-semibold">
+            {plan.data?.planName ?? "…"}
+          </p>
+          <Link
+            href="/dashboard/billing"
+            className="mt-1 inline-block text-sm text-blue-600"
+          >
+            Plan details
+          </Link>
+        </Card>
+        <Card>
           <Users className="mb-4 text-blue-600" />
           <p className="text-sm text-slate-500">Team members</p>
           <p className="mt-2 text-3xl font-semibold">
             {isPending ? "…" : (data?.members ?? "—")}
           </p>
-        </Card>
-        <Card>
-          <Mail className="mb-4 text-blue-600" />
-          <p className="text-sm text-slate-500">Pending invitations</p>
-          <p className="mt-2 text-3xl font-semibold">
-            {isPending ? "…" : (data?.pendingInvitations ?? "—")}
-          </p>
-        </Card>
-        <Card>
-          <ShieldCheck className="mb-4 text-green-600" />
-          <p className="text-sm text-slate-500">Email status</p>
-          <p className="mt-3 text-xl font-semibold">
-            {me.user.emailVerifiedAt ? "Verified" : "Verification pending"}
-          </p>
+          {!!data?.pendingInvitations && (
+            <p className="mt-1 text-sm text-slate-500">
+              {data.pendingInvitations} invited
+            </p>
+          )}
         </Card>
       </div>
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
-          <h2 className="text-lg font-semibold">Make this workspace yours</h2>
+          <h2 className="text-lg font-semibold">Getting started</h2>
           <p className="mt-2 text-sm text-slate-500">
-            A few essentials before the first conversation.
+            {steps.filter((s) => s.done).length} of {steps.length} done
           </p>
-          {[
-            [
-              "01",
-              "Set your business profile",
-              "Timezone, language and workspace name.",
-              "/dashboard/settings",
-            ],
-            [
-              "02",
-              "Bring your team together",
-              "Invite teammates and manage their access.",
-              "/dashboard/team",
-            ],
-            [
-              "03",
-              "Review account security",
-              "See and revoke active sessions.",
-              "/dashboard/security",
-            ],
-          ].map(([step, title, desc, href]) => (
+          {steps.map((step, index) => (
             <Link
-              key={step}
-              href={href!}
-              className="mt-6 flex items-center gap-4 border-t border-slate-100 pt-6 dark:border-slate-800"
+              key={step.title}
+              href={step.href}
+              className="mt-5 flex items-center gap-4 border-t border-slate-100 pt-5 dark:border-slate-800"
             >
-              <span className="text-sm font-semibold text-blue-600">
-                {step}
-              </span>
+              {step.done ? (
+                <CircleCheck
+                  aria-label="Done"
+                  className="shrink-0 text-green-600"
+                />
+              ) : (
+                <span className="grid h-6 w-6 shrink-0 place-content-center rounded-full border border-slate-300 text-xs font-semibold text-slate-500">
+                  {index + 1}
+                </span>
+              )}
               <div className="flex-1">
-                <h3 className="text-sm font-semibold">{title}</h3>
-                <p className="mt-1 text-sm text-slate-500">{desc}</p>
+                <h3 className="text-sm font-semibold">{step.title}</h3>
+                <p className="mt-1 text-sm text-slate-500">{step.text}</p>
               </div>
-              <ArrowUpRight size={18} className="text-slate-400" />
+              <ArrowUpRight size={18} className="shrink-0 text-slate-400" />
             </Link>
           ))}
         </Card>

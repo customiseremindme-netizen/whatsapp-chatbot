@@ -165,6 +165,8 @@ export interface MessageRecord {
 export interface ConversationRecord {
   id: string;
   status: "OPEN" | "CLOSED";
+  /** Null for a test conversation, whose replies never reach a real phone. */
+  connectionId: string | null;
   humanTakeover: boolean;
   unread: boolean;
   lastInboundAt: string | null;
