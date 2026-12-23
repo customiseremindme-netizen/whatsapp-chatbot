@@ -1,0 +1,22 @@
+name: Weekly security check
+# Fails, and GitHub emails the repository owner, when a package in use gets a known
+# security problem. The fix is an update of the packages, see docs/SECURITY.md.
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+  push:
+    paths: ["pnpm-lock.yaml", ".github/workflows/security.yml"]
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm audit --audit-level=moderate

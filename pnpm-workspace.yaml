@@ -11,19 +11,12 @@ allowBuilds:
   # Telemetry-only and optional native builds: explicitly denied so installs never stop to ask.
   "@scarf/scarf": false
   msgpackr-extract: false
-minimumReleaseAgeExclude:
-  - "@nestjs/common@12.3.3"
-  - "@nestjs/core@12.3.3"
-  - "@nestjs/platform-express@12.3.3"
-  - "@next/env@16.4.5"
-  - "@next/swc-darwin-arm64@16.4.5"
-  - "@next/swc-darwin-x64@16.4.5"
-  - "@next/swc-linux-arm64-gnu@16.4.5"
-  - "@next/swc-linux-arm64-musl@16.4.5"
-  - "@next/swc-linux-x64-gnu@16.4.5"
-  - "@next/swc-linux-x64-musl@16.4.5"
-  - "@next/swc-win32-arm64-msvc@16.4.5"
-  - "@next/swc-win32-x64-msvc@16.4.5"
-  - next@16.4.5
-  - '@nestjs/platform-socket.io@12.3.3'
-  - '@nestjs/websockets@12.3.3'
+# A version must be public for three days before it is installed, so a hijacked release
+# is usually noticed and removed before it can reach this project.
+minimumReleaseAge: 4320
+# Fixed versions of packages that Prisma and Vitest would otherwise keep at releases with
+# known security problems. "pnpm audit" lists new ones.
+overrides:
+  "@prisma/config>effect": ^3.22.6
+  "prisma>mysql2": ^3.26.7
+  vite: ^8.4.4

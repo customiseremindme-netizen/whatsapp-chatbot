@@ -17,7 +17,7 @@ const passwordOptions = {
   memoryCost: 65536,
   timeCost: 3,
   parallelism: 1,
-};
+} as const;
 export const passwordHash = (password: string) =>
   hash(password, passwordOptions);
 export const passwordMatches = (hashed: string, password: string) =>
