@@ -11,3 +11,6 @@ playwright-report
 *.log
 
 *.tsbuildinfo
+
+# Created on the server by install.sh
+backups

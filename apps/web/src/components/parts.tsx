@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 import { Alert, Button, Input } from "@portalflow/ui";
@@ -88,12 +88,14 @@ export function UsageBar({
 }
 /** A value the person must paste into another website. */
 export function CopyField({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false),
+    id = useId();
   return (
-    <label className="block">
-      {label}
-      <span className="mt-1 flex gap-2">
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <div className="flex gap-2">
         <Input
+          id={id}
           readOnly
           value={value}
           className="font-mono text-xs"
@@ -113,8 +115,8 @@ export function CopyField({ label, value }: { label: string; value: string }) {
           {copied ? <Check size={16} /> : <Copy size={16} />}
           {copied ? "Copied" : "Copy"}
         </Button>
-      </span>
-    </label>
+      </div>
+    </div>
   );
 }
 export function Step({

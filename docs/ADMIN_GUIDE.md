@@ -1,39 +1,40 @@
-# Administration without editing code
+# Super admin panel
 
-The `/admin` page is for the SaaS platform operator. Ordinary business owners use `/dashboard`; they cannot access platform administration APIs. Hiding the menu is not the security boundary: the server checks platformAdmin from the authenticated database user on every admin request.
+Open `/admin`. Only super admins can use it, and the server checks this on every request. For setup and daily use read the [owner guide](OWNER_GUIDE.md) first. This page lists what each tab does.
 
-## Sign in
+| Tab | What it does |
+|---|---|
+| Overview | Income, problems that need you, and the setup checklist |
+| Businesses | Every client. Add one, or open one to use the actions below |
+| Payments | Every payment, with search. **Review** means the amount was not what was expected |
+| Plans | Name, prices, limits, the free default, archive |
+| Message packs | Extra messages that clients can buy |
+| Payment setup | Razorpay keys, webhook details, your business details and GST |
+| WhatsApp setup | Your own Meta app, if you use one |
+| Users | Search names and emails. Passwords and messages are never shown |
+| Configuration | Name, main colour and support email |
+| Audit logs | Who changed what, and when |
 
-In local development, run the documented seed and use admin@portalflow.example with SEED_PASSWORD (the example is LocalPortalFlow!2026). The account belongs to the separate PortalFlow Operations workspace. The two customer demo businesses remain separate.
+## Actions on a client
 
-In production, do not run the development seed. A server operator registers and verifies their own account, then runs `pnpm admin:grant -- owner@example.com` from the repository root with the intended database environment. This grants a pre-existing verified account access and writes an audit event. It does not create an account or reveal its password. Keep server/CLI access restricted. There is no public administrator self-promotion endpoint.
+- **Manage plan access:** give a plan until a date without payment, pause a client, or stop an automatic payment.
+- **WhatsApp number:** connect, check or disconnect a number for them.
+- **Record a payment:** cash or bank transfer. It gives the plan and creates a receipt.
+- **Extra messages:** add free messages.
+- **Suspend or reactivate:** signs everyone out and stops the chatbot. It does not delete data and does not cancel the automatic payment.
 
-## Overview
+A business that has a super admin in it cannot be suspended.
 
-View database counts for businesses, suspended businesses, users, contacts, messages, published flows and pending/failed work. These are stored totals, not invented revenue or worker uptime. The current panel does not prove a worker process is healthy.
+## Good to know
 
-## Businesses
+- A changed price or limit applies to new purchases. Current clients keep what they bought.
+- If two admins edit the same thing, the second gets a message instead of overwriting the first.
+- Saved keys are never shown again. Leave the field empty to keep the saved one.
 
-Search by business name, page through results, and see membership/contact/conversation totals. Enter a reason, then Suspend or Reactivate. Confirm the browser dialog. Suspension revokes current workspace sessions and blocks tenant access and worker processing. Reactivation allows users to sign in again; it does not revive revoked sessions. Workspaces containing a platform administrator cannot be suspended through this action, preventing operator lockout. Both actions are audited. Suspension is not data deletion.
+## Super admin accounts
 
-## Users
+The installer creates the first one. To set a new password run `sudo bash install.sh password` on the server. There is no button to make someone else a super admin, on purpose. The person signs up first, then run this on the server:
 
-Search registered users by name/email. View their names, emails and whether they are platform administrators. Password hashes, tokens, private message contents and integration secrets are not returned by this directory. Editing users, impersonation and admin-role management through the UI are not implemented.
-
-## Plans
-
-Create/edit a plan's name, monthly/yearly INR prices, proposed WhatsApp-number/team/contact/bot limits, and archived flag. Prices are stored in integer paise; the form shows rupees. Stale concurrent edits return an error instead of silently overwriting another administrator.
-
-**Saving a price never invoices or charges anyone.** In Businesses → Manage plan access, choose a plan, status, expiry and reason to create a manual access grant. Contact/chatbot/team limits are enforced; pending invitations reserve member seats. The grant snapshots a plan revision, so catalogue edits do not silently change existing grants. Reassign explicitly to apply changes. Over-capacity downgrades are rejected. Archiving blocks new active grants but leaves existing snapshots intact. See ENTITLEMENTS.md.
-
-## Configuration
-
-Change product name, primary colour and support email. The navigation/public header/login labels use the configured name, the primary blue accent uses the configured colour, and workspace navigation exposes a support mail link after replacing the example address. Email sender, legal policies, page metadata and every marketing sentence are not dynamically rebranded. Choose colours with readable contrast. Fields cannot contain arbitrary CSS or secrets. Concurrent edits use revision checks.
-
-## Audit logs
-
-Search platform actions and review when they occurred, their actor/resource IDs, and saved details. This view is append-only through the API. Tenant activity logs remain separately tenant-scoped. Log retention/export UI is still pending.
-
-## Not available yet
-
-Real WhatsApp connections/onboarding, broadcasts/campaigns, Meta template approval, invoices/payments, payment-backed subscriptions and remaining quotas, messaging pricing administration, full job/connection health, AI settings, integration secrets, domain management, data-export/deletion controls and a full content-management system. They must be implemented before advertising them as working. See CAPABILITY_MATRIX.md.
+```bash
+sudo docker compose -f docker-compose.prod.yml --env-file .env.production run --rm api pnpm exec tsx scripts/grant-admin.ts person@example.com
+```

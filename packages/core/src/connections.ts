@@ -238,7 +238,12 @@ export async function connectNumber(
     });
     return configureWebhook(db, connection, token);
   } catch (error) {
-    if (error instanceof ProviderError) throw new SetupError(error.message);
+    if (error instanceof ProviderError)
+      throw new SetupError(
+        input.managedByPlatform && error.options.code === 200
+          ? "Meta did not let your app use this WhatsApp account. If the account belongs to the client's business, Meta must first approve your app (App Review, Advanced access). Until then choose the client's Meta app."
+          : error.message,
+      );
     throw error;
   }
 }

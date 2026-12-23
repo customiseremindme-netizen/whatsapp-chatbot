@@ -1,14 +1,14 @@
 # Engineering handoff
 
-Read START_HERE.md for the nontechnical owner and CLAUDE_PROMPT.md for continuation instructions. This project is NOT finished. PRODUCT_REQUIREMENTS.md is the target; CAPABILITY_MATRIX.md describes actual behavior.
+The owner is not a developer. Read [OWNER_GUIDE.md](OWNER_GUIDE.md) to see the product as they do. [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md) says what works, [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md) is the full target.
 
 ## Architecture map
 
 - apps/web: Next.js App Router dashboard and public/auth UI. components/flow-builder.tsx contains the visual editor/simulator. app/dashboard/inbox/page.tsx is the real-time inbox. app/admin/page.tsx is the new platform management UI. components/branding.tsx reads only safe public configuration.
-- apps/api: Nest app.ts registers controllers and global auth/security. accounts.ts and controllers.ts manage auth/workspaces/team; messaging.ts handles contacts/inbox/mock events; bots.ts handles flows/leads; admin.ts contains the platform guard/admin APIs/public branding read.
-- apps/worker: BullMQ recurring SMTP and messaging-outbox jobs. EMAIL_DELIVERY_ENABLED=false disables only email for tests.
+- apps/api: Nest app.ts registers controllers and global auth/security. accounts.ts and controllers.ts manage auth/workspaces/team; messaging.ts handles contacts/inbox/mock events; bots.ts handles flows/leads; admin.ts contains the platform guard/admin APIs/public branding read; admin-commerce.ts holds clients, payments, packs, keys and the setup checklist; whatsapp.ts connects numbers; billing.ts is the client side of billing; webhooks.ts receives Meta and Razorpay.
+- apps/worker: BullMQ recurring SMTP, messaging-outbox and billing jobs. EMAIL_DELIVERY_ENABLED=false disables only email for tests.
 - packages/core: shared persistent engine, mock provider, durable inbound/outbound drain and scheduled-execution reconciliation. Do not create a second simulator engine.
-- packages/database: Prisma schema/client factory/migrations/seed. Eight migrations at this handoff, including global plan/configuration/platform-audit tables and tenant-scoped manual grant snapshots.
+- packages/database: Prisma schema/client factory/migrations/seed. Nine migrations. create-admin.ts makes the first super admin on a server.
 - packages/shared: Zod contracts, flow schemas/validation/templates and admin configuration contracts.
 - packages/ui/config: reusable primitives and strict compiler defaults.
 
@@ -33,9 +33,9 @@ Run API in a separate terminal: `pnpm --filter @portalflow/api start`.
 Run web: `pnpm --filter @portalflow/web start` (or web dev for active development).
 Run worker for ordinary usage: `pnpm --filter @portalflow/worker start`.
 
-For tests: stop the standalone worker first. `pnpm test:integration` starts workers with email delivery disabled; account tests intentionally inspect their own undelivered email tokens. Then `pnpm test:e2e` (built web is started automatically if no existing server). Then `pnpm test:worker` to test real SMTP/Mailpit delivery. Do not run integration/browser suites together against this shared DB, or heavy builds alongside timing-sensitive tests on a small runner. Browser tests leave development accounts and archived test plans behind. Use a disposable development database.
+For tests see TESTING.md. Browser tests leave accounts and archived test plans behind, so use a disposable development database.
 
-API localhost:4000; web localhost:3000; Swagger /api/docs on API; Mailpit localhost:8025. .env.example holds only safe local values. Development admin is admin@portalflow.example, with SEED_PASSWORD. No real Meta/Razorpay/AI/SMTP/storage credentials were supplied. Follow each provider's official current setup requirements.
+API localhost:4000; web localhost:3000; Swagger /api/docs on API; Mailpit localhost:8025. .env.example holds only safe local values. Development admin is admin@portalflow.example, with SEED_PASSWORD. No real Meta or Razorpay credentials were supplied.
 
 ## Existing engine invariants to preserve
 
@@ -45,13 +45,21 @@ API localhost:4000; web localhost:3000; Swagger /api/docs on API; Mailpit localh
 - Delays persist wakeAt. Recurring BullMQ reconciliation recovers after downtime and rechecks status/window/takeover/suspension/suppression.
 - Contextual menu replies require the current delivered prompt in the same tenant/conversation/execution/node-step. A stale reply cannot answer a later text question or start a new flow.
 - Human takeover pauses sessions and holds pending bot replies. Explicit release restores state; waiting questions need new input, due delays resume on the worker. Terminal-failure outputs must not be delivered late.
-- STOP/UNSUBSCRIBE records suppression. Free-form replies respect the service window. Live Meta is not implemented; mock delivery is explicit.
-- Manual grants now snapshot plan limits and enforce contact/bot/team capacity transactionally in API and worker paths. See ENTITLEMENTS.md for trial/expiry/retry behavior. Payment-backed billing, message/number/feature quotas and provider renewals remain unfinished. Platform mutations are separately audited; normal owners get 403.
+- STOP/UNSUBSCRIBE records suppression. Free-form replies respect the service window. Conversations without a connected number use the mock provider and are marked Test.
+- Plans are copied to the client when given. API and worker enforce the same limits under the tenant row lock. See ENTITLEMENTS.md.
+- Payment state changes only from a signed webhook or a provider API check, never from the browser. One provider payment is recorded once. See BILLING.md.
+- A message is claimed and charged to the quota before sending, sent outside the transaction, and refunded if it fails. An unknown result is never retried.
+- Secrets are encrypted per record and never returned by the API.
 
-## Deployment and archive
+## Deployment
 
-The source archive excludes .env, node_modules, compiled output, test traces, database data, credentials and .git history. Install dependencies and build rather than expecting bundled binaries. README and operational docs describe existing configuration. Full application Docker image/HTTPS/backup restore deployment still needs execution validation. No GitHub remote/push or public hosting was performed. The owner's Hostinger plan is Web Hosting, not a confirmed VPS.
+See DEPLOYMENT.md. The production stack was built and run locally in Docker. No public hosting was performed.
 
 ## What to do next
 
-Run the baseline checks, then choose the next unfinished milestone in PRODUCT_REQUIREMENTS.md. Highest-impact gaps are remaining media/automation actions, official Meta with authenticated webhook ingress, opt-in campaigns/template management, delivered-event pricing, and payment-provider integration and remaining subscription quotas with the initial admin panel. Finish no-code management interfaces as those backend capabilities become real. Keep local mock paths and production provider states explicitly separated.
+1. Trial with real accounts: Razorpay test keys, then one real WhatsApp number.
+2. Policy pages (privacy, terms, refund, contact), which Meta and Razorpay ask for.
+3. Meta templates and opt-in broadcasts with cost estimates.
+4. Media in the inbox.
+5. App Review and one-click connection.
+6. Two-step login, data export and deletion, outside monitoring.

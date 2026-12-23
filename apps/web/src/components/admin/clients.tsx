@@ -104,8 +104,12 @@ export function ClientCard({ business }: { business: Business }) {
           <p className="mt-1 text-sm text-slate-500">
             {count(business._count.memberships)}{" "}
             {business._count.memberships === 1 ? "member" : "members"} ·{" "}
-            {count(business._count.contacts)} contacts ·{" "}
-            {count(business._count.conversations)} conversations
+            {count(business._count.contacts)}{" "}
+            {business._count.contacts === 1 ? "contact" : "contacts"} ·{" "}
+            {count(business._count.conversations)}{" "}
+            {business._count.conversations === 1
+              ? "conversation"
+              : "conversations"}
           </p>
         </div>
         <Status

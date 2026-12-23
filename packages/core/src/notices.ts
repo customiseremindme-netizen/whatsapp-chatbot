@@ -1,4 +1,6 @@
 import type { Prisma } from "@portalflow/database";
+/** Older emails are not sent: their links have expired, for example when email was off for a while. */
+export const EMAIL_LIFETIME_MS = 3 * 86400000;
 /** Queue one email per key. Callers may run repeatedly; recipients are contacted once. */
 async function queue(
   tx: Prisma.TransactionClient,

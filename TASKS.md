@@ -2,7 +2,7 @@
 
 ## Current state
 
-The local core journey is implemented and verified: register/login → visually edit/publish a chatbot → simulated inbound message → persisted questions/answers/branches → lead creation → inbox reply and human takeover. Full specification completion is not claimed; richer message/node types, live integrations, campaigns, pricing, billing, quotas and full super-admin operations remain open. An initial platform-admin panel is now implemented; see docs/CAPABILITY_MATRIX.md for current scope.
+Clients can subscribe, pay, connect a real WhatsApp number and run a chatbot. The owner runs the platform from `/admin` and installs it with one command. Not yet tried with real Meta or Razorpay accounts or on a public server. See docs/CAPABILITY_MATRIX.md. Older entries below are history.
 
 ## Execution plan
 
@@ -14,11 +14,11 @@ The local core journey is implemented and verified: register/login → visually 
 ## Phase checklist
 
 - [x] Phase 1: tooling, Docker, account schema, authentication, tenant isolation, dashboard shell
-- [ ] Phase 2: mock provider, contacts, messages, webhooks, realtime inbox
-- [ ] Phase 3: visual builder, persistent engine, simulator, sample flows
-- [ ] Phase 4: live Meta integration and onboarding
+- [x] Phase 2: mock provider, contacts, messages, webhooks, realtime inbox
+- [x] Phase 3: visual builder, persistent engine, simulator, sample flows
+- [x] Phase 4: live Meta integration and onboarding (one-click connection needs App Review)
 - [ ] Phase 5: templates, campaigns, analytics and estimated pricing
-- [ ] Phase 6: billing, quotas and super-admin operations
+- [x] Phase 6: billing, quotas and super-admin operations
 - [ ] Phase 7: optional AI and restricted integrations
 - [ ] Phase 8: full security review, acceptance E2E and deployment validation
 
@@ -179,3 +179,15 @@ Verification on 6 November 2026 (manual access milestone):
 - Commands executed: pnpm build; pnpm typecheck; pnpm lint; pnpm test; pnpm test:integration; pnpm test:e2e; pnpm test:e2e --last-failed; pnpm db:migrate and pnpm db:seed against a disposable database.
 - Changed database migration/schema, shared entitlement logic, API/worker enforcement, admin assignment and tenant usage UI, integration/browser tests and handoff documentation.
 - Next executable milestone: official Meta provider contracts and signed webhook ingestion with mocked contract tests; preserve current engine and manual grants.
+
+## Completed milestone: subscriptions, real WhatsApp and one-command hosting (23 December 2026)
+
+- [x] Meta Cloud API connection with the client's own app or the platform's app; signed, deduplicated webhooks; claim-before-send delivery.
+- [x] Free default plan, monthly message limits, message packs, 80% and 100% notices.
+- [x] Razorpay subscriptions and payment links, renewal, grace, cancel, upgrade, offline payments, GST, receipts.
+- [x] Super admin: checklist, income, clients, payments, plans, packs, keys. Client: number, plan and receipts.
+- [x] `install.sh`, `docker-compose.prod.yml`, backup, restore, update, first admin, email check.
+
+Verification: build, typecheck, lint, 34 unit tests, all integration tests, the worker test and 13 browser tests passed. The production stack was built and run in Docker with stand-ins for Meta and Razorpay: install, admin login, keys, client, number, chatbot reply, team reply, plan, pack, receipt, backup, restore, reinstall. The new migration was applied to a database holding data from the earlier version.
+
+Not verified: real Meta and Razorpay accounts, a public domain, load, professional security review.

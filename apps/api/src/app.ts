@@ -202,7 +202,9 @@ export async function createApp() {
       .addCookieAuth("pf_access")
       .build(),
   );
-  SwaggerModule.setup("api/docs", app, document);
+  // The developer reference is not for the public website.
+  if (config.NODE_ENV !== "production")
+    SwaggerModule.setup("api/docs", app, document);
   const close = app.close.bind(app);
   app.close = async () => {
     redis.disconnect();

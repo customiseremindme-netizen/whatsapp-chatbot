@@ -33,7 +33,7 @@ interface Setup {
     sentThisMonth: number;
   };
   business: { complete: boolean };
-  email: { late: number; failed: number };
+  email: { enabled: boolean; late: number; failed: number };
   workerLate: boolean;
   revenue: {
     paidThisMonthPaise: number;
@@ -87,6 +87,13 @@ export function SetupOverview({ open }: { open: (tab: AdminTab) => void }) {
       state: website.live ? "done" : "todo",
     },
     {
+      title: "Send emails",
+      text: email.enabled
+        ? "On. Clients get sign-up, password and payment emails."
+        : "Off. Clients cannot get sign-up or password emails. Add an email account on the server.",
+      state: email.enabled ? "done" : "todo",
+    },
+    {
       title: "Connect Razorpay to collect payments",
       text: !payments.configured
         ? payments.pretend
@@ -110,7 +117,7 @@ export function SetupOverview({ open }: { open: (tab: AdminTab) => void }) {
     },
     {
       title: "Connect your own Meta app (optional)",
-      text: "Needed only if you want to connect WhatsApp numbers for clients yourself.",
+      text: "Needed only for numbers in your own business’s WhatsApp account. Clients can use their own Meta app.",
       state:
         whatsapp.platformApp === "ACTIVE"
           ? "done"
@@ -450,11 +457,12 @@ export function WhatsAppSetup() {
   return (
     <div className="space-y-6">
       <Notice>
-        <b>There are two ways to connect a client’s WhatsApp number.</b> With
-        your own Meta app, you add every number yourself and clients enter
-        nothing, but Meta’s charges come to you. Or each client uses their own
-        Meta app and pays Meta directly. Set up this page only for the first
-        way.
+        <b>Most clients should use their own Meta app.</b> It works without
+        Meta’s approval, and Meta bills the client. This page is for using{" "}
+        <b>your</b> Meta app instead: clients enter nothing, and Meta bills you.
+        You can use it now for numbers in your own business’s WhatsApp account.
+        For accounts that belong to a client’s business, Meta must first approve
+        your app (App Review, Advanced access).
       </Notice>
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1,8 +1,8 @@
 # API reference
 
-Base `/api/v1`. Swagger UI `/api/docs`, generated spec `/api/docs-json`. Current Swagger documents route discovery and cookie authentication; shared Zod schemas are the authoritative request constraints.
+Base `/api/v1`. Swagger UI `/api/docs` and spec `/api/docs-json`, both off in production. Current Swagger documents route discovery and cookie authentication; shared Zod schemas are the authoritative request constraints.
 
-All mutations require the exact configured `Origin`, including public authentication routes. Authenticated mutations additionally require `X-CSRF-Token` matching the readable `pf_csrf` cookie. `pf_access` and `pf_refresh` are HTTP-only cookies. Access lasts 15 minutes, session/refresh lifetime 30 days. Refresh rotates tokens; replay of the immediately preceding refresh token revokes that session. Logout and session deletion revoke server-side state.
+All mutations require the exact configured `Origin`, including public authentication routes. Provider webhooks are the only exception. Authenticated mutations additionally require `X-CSRF-Token` matching the readable `pf_csrf` cookie. `pf_access` and `pf_refresh` are HTTP-only cookies. Access lasts 15 minutes, session/refresh lifetime 30 days. Refresh rotates tokens; replay of the immediately preceding refresh token revokes that session. Logout and session deletion revoke server-side state.
 
 | Routes | Behavior |
 |---|---|
@@ -44,7 +44,7 @@ Workspace/account lists are currently unpaginated; audit logs are bounded. Conta
 - GET/POST `/conversations/:id/notes` reads/adds internal notes; POST body `{text}`.
 - POST `/whatsapp/mock/inbound` accepts `{externalId,phone,text}` and persists a duplicate-safe event for asynchronous processing. It is authenticated and explicitly mock-only, not a Meta webhook.
 
-All messaging writes reject Viewers. WebSocket handshakes require the configured Origin and access cookie. The server selects the tenant from the session; clients cannot choose rooms. Notifications contain no message body. Live Meta webhooks, media, interactive/template messages and billing endpoints are not yet implemented.
+All messaging writes reject Viewers. WebSocket handshakes require the configured Origin and access cookie. The server selects the tenant from the session; clients cannot choose rooms. Notifications contain no message body.
 
 
 ## Bots and leads
@@ -59,4 +59,21 @@ Interactive mock input: both `POST /api/v1/bots/:id/simulate` and `POST /api/v1/
 
 Platform administration: `GET /api/v1/configuration` exposes only safe public branding. `/api/v1/admin/overview`, `/tenants`, `/users`, `/plans`, `/audit-logs` require platformAdmin. `PATCH /admin/tenants/:id/status` takes suspended/reason and revokes sessions when suspending. `POST /admin/plans` creates a catalogue record; `PATCH /admin/plans/:id` requires all plan fields plus revision. `PATCH /admin/configuration` requires brandName/primaryColor/supportEmail/revision. Mutations are CSRF/Origin protected and platform-audited. User directory responses exclude credentials. Plan/configuration stale writes return 409. These are global resources and never available to an ordinary tenant owner.
 
-Manual access: platform-only GET/PATCH `/api/v1/admin/tenants/:id/subscription`; assignment requires planId/status/expiresAt/revision/reason. Current-tenant GET `/api/v1/billing/subscription` exposes access/usage; owner/admin POST `/api/v1/billing/retry-blocked` requeues up to 25 preserved QUOTA_BLOCKED events. API resource capacity checks return 403 ENTITLEMENT_LIMIT. These routes do not collect payments. See ENTITLEMENTS.md.
+Manual access: platform-only GET/PATCH `/api/v1/admin/tenants/:id/subscription`; assignment requires planId/status/expiresAt/revision/reason. Current-tenant GET `/api/v1/billing/subscription` exposes access/usage; owner/admin POST `/api/v1/billing/retry-blocked` requeues up to 25 preserved QUOTA_BLOCKED events. API resource capacity checks return 403 ENTITLEMENT_LIMIT. See ENTITLEMENTS.md.
+
+## WhatsApp numbers
+
+- GET, POST `/whatsapp/connections`; POST `/whatsapp/connections/:id/recheck`; DELETE `/whatsapp/connections/:id`. Owner or Admin. POST accepts `{label,phoneNumberId,wabaId,accessToken,appSecret,pin?}`.
+- Platform only: the same under `/admin/tenants/:id/connections`, where `managedByPlatform: true` uses the saved platform app instead of a token.
+
+## Billing
+
+- GET `/pricing` is public. GET `/billing/overview`, `/billing/subscription`, `/billing/payments`, `/billing/payments/:id`.
+- POST `/billing/checkout` with `{kind:"SUBSCRIPTION",planId,interval}` or `{kind:"TOPUP",packId}` returns `{id,url}`. GET `/billing/checkout/:id` checks the result with the provider.
+- POST `/billing/cancel-renewal`. POST `/billing/checkout/:id/test-payment` works only outside production without Razorpay keys.
+- Platform only: GET `/admin/setup`, `/admin/payments`, `/admin/packs`, `/admin/integrations`; POST `/admin/packs`, `/admin/tenants`, `/admin/tenants/:id/payments`, `/admin/tenants/:id/credits`, `/admin/tenants/:id/cancel-renewal`; PATCH `/admin/packs/:id`, `/admin/integrations/razorpay`, `/admin/integrations/meta`, `/admin/integrations/business`. Saved secrets are never returned.
+
+## Webhooks
+
+- GET, POST `/webhooks/whatsapp` (platform app) and `/webhooks/whatsapp/:connectionId` (client's app). GET answers Meta's check. POST needs `X-Hub-Signature-256`.
+- POST `/webhooks/razorpay` needs `X-Razorpay-Signature`.

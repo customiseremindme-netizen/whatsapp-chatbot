@@ -32,7 +32,7 @@ export function MetaSteps() {
         </p>
         <p>
           The same page shows the <b>Phone number ID</b> and the{" "}
-          <b>WhatsApp Business Account ID</b>. You need both below.
+          <b>WhatsApp Business Account ID</b>. You need both in the form.
         </p>
       </Step>
       <Step number={3} title="Copy the App secret">
@@ -81,7 +81,7 @@ export function Numbers({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [adding, setAdding] = useState(false),
-    [platform, setPlatform] = useState(allowPlatform);
+    [platform, setPlatform] = useState(false);
   const numbers = useQuery({
     queryKey,
     queryFn: () => api<WhatsAppConnectionRecord[]>(path),
@@ -229,14 +229,14 @@ export function Numbers({
               {(
                 [
                   [
-                    true,
-                    "Use our Meta app",
-                    "You manage the number. The client enters nothing.",
-                  ],
-                  [
                     false,
                     "Use the client’s Meta app",
-                    "The client has their own app, and Meta bills them.",
+                    "For a number in the client’s WhatsApp account. Meta bills them.",
+                  ],
+                  [
+                    true,
+                    "Use our Meta app",
+                    "For a number in your own business’s WhatsApp account. Meta bills you.",
                   ],
                 ] as const
               ).map(([value, title, text]) => (

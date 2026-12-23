@@ -1,3 +1,5 @@
+> **Status, 23 December 2026:** the WhatsApp Cloud API, limits, Razorpay billing, both admin panels and the production installer (items 2, 4 and 5 below, and most of 7) are now built. The text below is the original handoff and is partly out of date. Trust [docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md) and [docs/HANDOFF.md](docs/HANDOFF.md) for the current state. The source is now in GitHub.
+
 # Paste this into Claude after uploading portalflow-handoff.zip
 
 You are continuing an existing REAL software project called PortalFlow. The attached ZIP is a runnable TypeScript monorepo, not a completed commercial product. Act as a principal SaaS architect, full-stack engineer, security engineer, database architect and UI/UX designer. Actually edit and execute code; do not replace this with a mockup or only a plan.

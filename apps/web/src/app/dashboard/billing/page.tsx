@@ -76,6 +76,14 @@ export default function Billing() {
     run(async () => {
       const started = await post<CheckoutRecord>("/billing/checkout", values);
       if (!started.url) throw new Error("The payment page did not open.");
+      // Not every payment page sends people back. With this address, the browser's Back
+      // button returns here and the result is checked at once.
+      window.history.replaceState(
+        null,
+        "",
+        `/dashboard/billing?checkout=${started.id}`,
+      );
+      setReturned(started.id);
       window.location.assign(started.url);
     });
   const tax = data.taxPercent ? ` + ${data.taxPercent}% GST` : "";

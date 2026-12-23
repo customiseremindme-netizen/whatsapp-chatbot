@@ -1,35 +1,33 @@
-# Workspace access and capacity
+# Limits
 
-This milestone implements manual administrator grants and a bounded default trial. It does not collect payments, generate paid invoices, or integrate Razorpay.
+Code: `packages/core/src/entitlements.ts`. The API and the worker use the same rules.
 
-## Policy
+## Which plan applies
 
-A workspace without a TenantSubscription receives a 14-day trial from its original Tenant.createdAt: 1,000 non-archived contacts, 25 non-archived flows and 3 team members including the owner. These initial trial defaults are fixed in packages/core/src/entitlements.ts; no trial-policy editor exists yet. Existing workspaces older than 14 days will need an administrator grant when this migration is deployed. Reads remain available so administrators and users can inspect/reduce usage and recover access.
+1. A paid or manually given plan that is active and not past its end date.
+2. Otherwise the plan marked as the free default.
+3. If there is no free default, a 14-day trial from sign-up: 1,000 contacts, 25 chatbots, 3 members, 1 number, 1,000 messages.
 
-A platform administrator can assign a non-archived plan with ACTIVE/PAUSED/CANCELLED status, an explicit expiry and an audit reason. ACTIVE grants require a future expiry. Each grant stores a snapshot of the selected plan name, revision, prices and limits. Catalogue edits never silently change existing grants. Reassign to apply a new revision. Archive blocks new active grants; it does not silently revoke existing snapshots. A downgrade below active contacts/flows or members plus reserved invitation seats is rejected without deleting data. Mutations require a matching grant revision and write a platform audit event.
+A plan set to **Paused** or **Stopped** by a super admin, or a suspended business, blocks use and does not fall back to the free plan.
 
-This is source MANUAL, not a claim of a paid subscription. Pricing remains informational until billing is implemented. The WhatsApp-number limit is stored for future connections but cannot be enforced against a connection module that does not exist. Message-rate/monthly-send quotas, feature-tier restrictions, automatic renewals, invoices and payment-provider events remain future work.
+Each client has a copy of the plan's limits and price from the day it was given. Editing a plan does not change current clients.
 
-## Atomic enforcement
+## What is limited
 
-Creation entry points take a PostgreSQL Tenant row lock before checking usage and writing. Contact creation, bot creation, invitation creation/acceptance and worker-created contacts share the same rules. Two requests cannot both consume the last slot. Non-deleted contacts and flows count; archiving releases capacity while preserving history/suppression. Existing unique phone constraints remain in force.
+| Limit | Counted |
+|---|---|
+| Messages a month | Messages sent through a real WhatsApp number, per calendar month in the client's time zone. Simulated messages are free |
+| WhatsApp numbers | Connected numbers |
+| Contacts | Not archived |
+| Chatbots | Not archived |
+| Team members | Members including the owner, plus open invitations |
 
-An unexpired, unaccepted invitation reserves one member seat. Reissuing the same email's invitation expires the old one within the locked transaction before reserving the replacement. Acceptance rechecks active access/member capacity and only consumes the invitation if joining succeeds. Expired/revoked invitations do not reserve seats. Members include all tenant roles, including the owner.
+Plan messages are used first, then extra messages. Extra messages do not expire. A message that fails before it is sent is given back.
 
-Engine lock order is tenant → contact → conversation. Batch inbound/outbound selection uses tenant order to keep cross-tenant lock acquisition consistent. Manual assignment uses the same tenant lock. Resource reads are tenant-scoped; users cannot grant their own plans or query other tenants' subscription records.
+Every check locks the client's row first, so two requests cannot both take the last place. A plan smaller than current use is refused. Nothing is deleted.
 
-## Expiry and worker behavior
+## When a limit is reached
 
-Inactive/expired access blocks new contacts/flows/invitations/member joins and human outbound enqueue. Existing notes/history/profile edits and resource archive/removal remain available. The worker rechecks access before sending already queued messages; invalidated sends become FAILED with a reason. Engine entry cancels active sessions on access expiry/inactivity and clears deadlines rather than sending overdue automation after a later renewal. No automatic resurrection of cancelled flows is implied.
-
-Existing customer conversations still receive inbound records and STOP/UNSUBSCRIBE suppression while inactive. If a new contact cannot be admitted, its persisted InboundEvent becomes QUOTA_BLOCKED with a safe reason. It is not silently discarded or endlessly retried. The Plan and usage page shows the blocked count; an owner/admin can explicitly requeue up to 25 events after freeing capacity or obtaining a new grant. The worker checks eligibility again. Original inbound timestamps and external-ID deduplication are preserved, so retry does not manufacture a new 24-hour service window. Queued does not mean successfully processed or delivered.
-
-## UI and routes
-
-- Platform admin → Businesses → Manage plan access: inspect usage, select plan/status/expiry, enter reason, save manual grant.
-- Tenant sidebar → Plan and usage: current grant/trial, expiry, actual counts/limits, reserved invitation seats, blocked inbound count and explicit retry.
-- GET/PATCH /api/v1/admin/tenants/:id/subscription: platform-only read/assignment.
-- GET /api/v1/billing/subscription: current authorized workspace only.
-- POST /api/v1/billing/retry-blocked: current workspace owner/admin only, CSRF/Origin protected.
-
-API quota errors are HTTP 403 with code ENTITLEMENT_LIMIT. Admin stale revisions and over-capacity downgrades return 409. Invalid/archived plan selection returns 400. No payment redirect endpoint or fake successful checkout was added.
+- **Messages:** owners get an email at 80% and at 100%. Replies pause. Incoming messages and STOP requests are still saved.
+- **Contacts:** a message from a new customer is kept as `QUOTA_BLOCKED`. The client can process up to 25 at a time from **Plan and usage** after making room. The original time is kept, so the 24-hour window is not extended.
+- API requests over a limit return 403 with code `ENTITLEMENT_LIMIT`.

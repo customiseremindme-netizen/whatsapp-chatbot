@@ -1,14 +1,17 @@
 import { Queue, Worker } from "bullmq";
-import nodemailer from "nodemailer";
 import { createDatabase } from "@portalflow/database";
 import {
   drainMessaging,
+  EMAIL_LIFETIME_MS,
   MockWhatsAppProvider,
   processScheduledExecutions,
   runBillingAutomation,
 } from "@portalflow/core";
 import Redis from "ioredis";
+import { smtp } from "./smtp";
 const db = createDatabase();
+const mailDomain = new URL(process.env.WEB_ORIGIN ?? "http://portalflow.local")
+  .hostname;
 const events = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379");
 events.on("error", () =>
   console.error(JSON.stringify({ event: "messaging.redis_error" })),
@@ -22,21 +25,14 @@ const connection = {
   db: Number(redis.pathname.slice(1)) || 0,
   ...(redis.protocol === "rediss:" ? { tls: {} } : {}),
 };
-const smtp = nodemailer.createTransport({
-  host: process.env.SMTP_HOST ?? "localhost",
-  port: Number(process.env.SMTP_PORT ?? 1025),
-  secure: process.env.SMTP_SECURE === "true",
-  ...(process.env.SMTP_USER
-    ? { auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } }
-    : {}),
-});
 const queue = new Queue("email-outbox", { connection });
 const worker = new Worker(
   "email-outbox",
   async () => {
     if (process.env.EMAIL_DELIVERY_ENABLED === "false") return;
     // Failed emails wait longer each time (9 seconds up to half a day), so a mail server
-    // that is down for an hour loses nothing. The transaction lock lets multiple worker processes safely drain the outbox.
+    // that is down for an hour loses nothing.
+    // The transaction lock lets multiple worker processes safely drain the outbox.
     await db.$transaction(
       async (tx) => {
         const rows = await tx.$queryRaw<
@@ -46,7 +42,7 @@ const worker = new Worker(
             subject: string;
             text: string;
           }>
-        >`SELECT id, recipient, subject, text FROM "EmailOutbox" WHERE "sentAt" IS NULL AND attempts < 8 AND "createdAt" <= now() - (power(4, attempts) - 1) * interval '3 seconds' ORDER BY "createdAt" LIMIT 10 FOR UPDATE SKIP LOCKED`;
+        >`SELECT id, recipient, subject, text FROM "EmailOutbox" WHERE "sentAt" IS NULL AND attempts < 8 AND "createdAt" > now() - ${EMAIL_LIFETIME_MS / 1000}::int * interval '1 second' AND "createdAt" <= now() - (power(4, attempts) - 1) * interval '3 seconds' ORDER BY "createdAt" LIMIT 10 FOR UPDATE SKIP LOCKED`;
         for (const row of rows) {
           try {
             await smtp.sendMail({
@@ -55,7 +51,7 @@ const worker = new Worker(
               to: row.recipient,
               subject: row.subject,
               text: row.text,
-              messageId: `<${row.id}@portalflow.local>`,
+              messageId: `<${row.id}@${mailDomain}>`,
             });
             await tx.emailOutbox.update({
               where: { id: row.id },

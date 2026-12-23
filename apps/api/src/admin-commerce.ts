@@ -17,6 +17,7 @@ import {
 import { ApiCookieAuth, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import {
+  EMAIL_LIFETIME_MS,
   businessProfile,
   cancelRenewal,
   graph,
@@ -86,6 +87,7 @@ export class AdminCommerceController {
   @Get("setup") async setup() {
     const { db } = this.database,
       late = new Date(Date.now() - 3 * 60000),
+      recent = new Date(Date.now() - EMAIL_LIFETIME_MS),
       now = new Date(),
       month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const [
@@ -129,9 +131,19 @@ export class AdminCommerceController {
       }),
       db.emailOutbox.count({
         // An email that failed before is waiting for its next try, not for the worker.
-        where: { sentAt: null, attempts: 0, createdAt: { lt: late } },
+        where: {
+          sentAt: null,
+          attempts: 0,
+          createdAt: { lt: late, gt: recent },
+        },
       }),
-      db.emailOutbox.count({ where: { sentAt: null, attempts: { gte: 3 } } }),
+      db.emailOutbox.count({
+        where: {
+          sentAt: null,
+          attempts: { gte: 3 },
+          createdAt: { gt: recent },
+        },
+      }),
       db.inboundEvent.count({
         where: { status: "PENDING", receivedAt: { lt: late } },
       }),
@@ -156,8 +168,14 @@ export class AdminCommerceController {
         sentThisMonth: sentThisMonth._sum.sent ?? 0,
       },
       business: { complete: !!profile.legalName && !!profile.address },
-      email: { late: lateEmails, failed: failedEmails },
-      workerLate: lateMessages > 0 || lateEmails > 0,
+      email: {
+        enabled: process.env.EMAIL_DELIVERY_ENABLED !== "false",
+        late: lateEmails,
+        failed: failedEmails,
+      },
+      workerLate:
+        lateMessages > 0 ||
+        (lateEmails > 0 && process.env.EMAIL_DELIVERY_ENABLED !== "false"),
       revenue: {
         paidThisMonthPaise: paidThisMonth._sum.totalPaise ?? 0,
         paymentsThisMonth: paidThisMonth._count,

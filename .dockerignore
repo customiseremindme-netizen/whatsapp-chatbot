@@ -2,5 +2,12 @@ node_modules
 **/node_modules
 **/dist
 **/.next
+**/.turbo
 .git
-.env
+# Settings and passwords never go into an image.
+.env*
+backups
+test-results
+playwright-report
+*.zip
+*.log

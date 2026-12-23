@@ -1,0 +1,117 @@
+# The live website. install.sh creates .env.production and starts this file.
+# Only Caddy is reachable from the internet. It gets and renews the HTTPS certificate by itself.
+name: portalflow
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+x-application: &application
+  image: portalflow:production
+  restart: unless-stopped
+  logging: *logging
+  env_file: .env.production
+  environment: &environment
+    NODE_ENV: production
+    DATABASE_URL: postgresql://portalflow:${POSTGRES_PASSWORD:?Run install.sh first}@postgres:5432/portalflow
+    REDIS_URL: redis://redis:6379
+    API_URL: http://api:4000
+    WEB_ORIGIN: https://${DOMAIN:?Run install.sh first}
+    COOKIE_SECURE: "true"
+    TRUST_PROXY: "1"
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./infrastructure/server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: portalflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: portalflow
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portalflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory-policy",
+        "noeviction",
+      ]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *application
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+      args:
+        NEXT_PUBLIC_API_ORIGIN: https://${DOMAIN}
+    command: ["pnpm", "--filter", "@portalflow/database", "migrate"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+  api:
+    <<: *application
+    command: ["node", "apps/api/dist/main.js"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  worker:
+    <<: *application
+    command: ["node", "apps/worker/dist/main.js"]
+    depends_on:
+      api: { condition: service_healthy }
+  web:
+    <<: *application
+    command: ["pnpm", "--filter", "@portalflow/web", "start"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/login').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  postgres-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

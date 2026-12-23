@@ -34,6 +34,8 @@ const accounts = new Map<
   { waba: string; phones: string[]; app: string; secret: string }
 >();
 let nextId = 910000000000000;
+/** Belongs to a business that has not given this app access. */
+const foreignAccount = "444000000000000";
 function account(phones = 1) {
   const token = `EAA${randomUUID()}`;
   const value = {
@@ -76,6 +78,8 @@ beforeAll(async () => {
     }
     const owner = accounts.get(token);
     if (!owner) return error(190, "Invalid OAuth access token", 401);
+    if (parts[0] === foreignAccount)
+      return error(200, "Permissions error", 403);
     if (parts[0] === "app") return { body: { id: owner.app } };
     if (parts[0] === "me") return { body: { id: "1" } };
     if (parts[0] === owner.waba && parts[1] === "phone_numbers")
@@ -734,6 +738,13 @@ describe.sequential("numbers managed by the platform", () => {
     });
     await client.refused(403, path, "POST", input);
     await client.refused(403, "/admin/integrations");
+    expect(
+      await admin.refused(400, path, "POST", {
+        ...input,
+        wabaId: foreignAccount,
+        managedByPlatform: true,
+      }),
+    ).toContain("App Review");
     const saved = await admin.ok(path, "POST", {
       ...input,
       managedByPlatform: true,

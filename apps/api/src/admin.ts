@@ -1,5 +1,6 @@
 import {
   lockTenant,
+  EMAIL_LIFETIME_MS,
   snapshotPlan,
   subscriptionSummary,
 } from "@portalflow/core";
@@ -89,7 +90,12 @@ export class AdminController {
       }),
       db.inboundEvent.count({ where: { status: "PENDING" } }),
       db.message.count({ where: { status: "FAILED" } }),
-      db.emailOutbox.count({ where: { sentAt: null } }),
+      db.emailOutbox.count({
+        where: {
+          sentAt: null,
+          createdAt: { gt: new Date(Date.now() - EMAIL_LIFETIME_MS) },
+        },
+      }),
     ]);
     return {
       tenants,
