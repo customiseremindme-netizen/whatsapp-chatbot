@@ -1,4 +1,11 @@
-import { beforeAll, afterAll, describe, it, expect } from "vitest";
+import {
+  beforeAll,
+  afterAll,
+  describe,
+  it,
+  expect,
+  onTestFinished,
+} from "vitest";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "../../packages/database/src";
 import {
@@ -7,6 +14,7 @@ import {
   processScheduledExecutions,
 } from "../../packages/core/src";
 import { makeNode, type Flow } from "../../packages/shared/src";
+const API = process.env.TEST_API_URL ?? "http://localhost:4000/api/v1";
 const db = createDatabase();
 const users: string[] = [],
   tenants: string[] = [],
@@ -18,7 +26,7 @@ class Client {
   userId = "";
   email = "";
   async call(path: string, method = "GET", body?: unknown) {
-    const res = await fetch("http://localhost:4000/api/v1" + path, {
+    const res = await fetch(API + path, {
       method,
       headers: {
         Origin: "http://localhost:3000",
@@ -322,7 +330,7 @@ describe.sequential("manual access grants and transactional capacity", () => {
         .queued,
     ).toBe(0);
   });
-  it("blocks expired outbound sends and scheduled automation while retaining read access", async () => {
+  it("blocks paused outbound sends and scheduled automation while retaining read access", async () => {
     const { owner } = await fixture();
     const bot = await (
       await owner.call("/bots", "POST", { name: "Expiring delay" })
@@ -364,7 +372,7 @@ describe.sequential("manual access grants and transactional capacity", () => {
     });
     await db.tenantSubscription.update({
       where: { tenantId: owner.tenantId },
-      data: { expiresAt: new Date(0) },
+      data: { status: "PAUSED" },
     });
     await db.botExecution.update({
       where: { id: execution.id },
@@ -395,9 +403,39 @@ describe.sequential("manual access grants and transactional capacity", () => {
     expect((await owner.call("/contacts")).status).toBe(200);
     expect(
       (await (await owner.call("/billing/subscription")).json()).status,
-    ).toBe("EXPIRED");
+    ).toBe("PAUSED");
   });
-  it("provides bounded default trials and checks their expiry on the server", async () => {
+  it("returns an ended plan to the free plan, and never pauses it silently", async () => {
+    const { owner } = await fixture();
+    await db.tenantSubscription.update({
+      where: { tenantId: owner.tenantId },
+      data: { expiresAt: new Date(0) },
+    });
+    const value = await (await owner.call("/billing/subscription")).json();
+    expect(value).toMatchObject({
+      source: "FREE",
+      active: true,
+      expiresAt: null,
+      previousPlanName: "Capacity plan",
+    });
+    expect(
+      (await owner.call("/bots", "POST", { name: "Still on" })).status,
+    ).toBe(201);
+  });
+  it("gives a bounded trial when the administrator offers no free plan", async () => {
+    const free = await db.subscriptionPlan.findFirstOrThrow({
+      where: { isDefault: true },
+    });
+    await db.subscriptionPlan.update({
+      where: { id: free.id },
+      data: { isDefault: false },
+    });
+    onTestFinished(async () => {
+      await db.subscriptionPlan.update({
+        where: { id: free.id },
+        data: { isDefault: true },
+      });
+    });
     const owner = new Client();
     await owner.register();
     let value = await (await owner.call("/billing/subscription")).json();

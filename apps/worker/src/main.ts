@@ -18,6 +18,7 @@ const connection = {
   port: Number(redis.port || 6379),
   username: redis.username || undefined,
   password: redis.password || undefined,
+  db: Number(redis.pathname.slice(1)) || 0,
   ...(redis.protocol === "rediss:" ? { tls: {} } : {}),
 };
 const smtp = nodemailer.createTransport({

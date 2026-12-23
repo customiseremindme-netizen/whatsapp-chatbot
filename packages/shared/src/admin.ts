@@ -2,15 +2,25 @@ import { z } from "zod";
 export const planSchema = z
   .object({
     name: z.string().trim().min(1).max(60),
+    description: z.string().trim().max(200).default(""),
     monthlyPaise: z.number().int().min(0).max(100000000),
     yearlyPaise: z.number().int().min(0).max(1000000000),
     maxNumbers: z.number().int().min(1).max(1000),
     maxMembers: z.number().int().min(1).max(10000),
     maxContacts: z.number().int().min(1).max(10000000),
     maxBots: z.number().int().min(1).max(10000),
+    monthlyMessages: z.number().int().min(0).max(100000000).default(1000),
+    isDefault: z.boolean().default(false),
     archived: z.boolean().default(false),
   })
-  .strict();
+  .strict()
+  .refine(
+    (p) => !p.isDefault || (!p.archived && !p.monthlyPaise && !p.yearlyPaise),
+    {
+      message: "The free starting plan must cost ₹0 and cannot be archived",
+      path: ["isDefault"],
+    },
+  );
 export type PlanValues = z.infer<typeof planSchema>;
 export type PlanRecord = PlanValues & {
   id: string;
@@ -43,21 +53,40 @@ export const assignmentSchema = z
     reason: z.string().trim().min(3).max(500),
   })
   .strict();
+export type BillingInterval = "MONTHLY" | "YEARLY";
 export interface SubscriptionSummary {
-  source: "TRIAL" | "MANUAL";
+  source: "FREE" | "TRIAL" | "MANUAL" | "OFFLINE" | "RAZORPAY" | "MOCK";
   status: string;
   active: boolean;
   planName: string;
   planId: string | null;
   planRevision: number | null;
   revision: number;
-  expiresAt: string;
-  limits: { contacts: number; bots: number; members: number; numbers: number };
+  interval: BillingInterval | null;
+  cancelAtPeriodEnd: boolean;
+  /** Set when a paid plan ended and the workspace returned to the free plan. */
+  previousPlanName: string | null;
+  expiresAt: string | null;
+  limits: {
+    contacts: number;
+    bots: number;
+    members: number;
+    numbers: number;
+    messages: number;
+  };
   usage: {
     contacts: number;
     bots: number;
     members: number;
     invitations: number;
+    numbers: number;
     blockedInbound: number;
+  };
+  messages: {
+    period: string;
+    sent: number;
+    fromPlan: number;
+    credits: number;
+    remaining: number;
   };
 }

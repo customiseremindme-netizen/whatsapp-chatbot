@@ -191,11 +191,49 @@ export class Accounts {
     this.cookies(res, access, refresh, nextCsrf);
     return { ok: true };
   }
+  /** Super admin adds a client: workspace, owner, and an email to choose their own password. */
+  async createClient(
+    tx: Prisma.TransactionClient,
+    input: { workspaceName: string; ownerName: string; ownerEmail: string },
+  ) {
+    if (await tx.user.count({ where: { email: input.ownerEmail } }))
+      throw new ConflictException(
+        "This email already has an account. Use another email address.",
+      );
+    const user = await tx.user.create({
+      data: {
+        name: input.ownerName,
+        email: input.ownerEmail,
+        // Unusable until the owner opens the email and sets a password.
+        passwordHash: await passwordHash(opaqueToken()),
+      },
+    });
+    const tenant = await tx.tenant.create({
+      data: {
+        name: input.workspaceName,
+        memberships: { create: { userId: user.id, role: "OWNER" } },
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        tenantId: tenant.id,
+        actorId: user.id,
+        action: "workspace.created",
+      },
+    });
+    await this.addToken(tx, user.id, user.email, "RESET_PASSWORD", {
+      subject: `Your ${input.workspaceName} WhatsApp chatbot account is ready`,
+      intro: `Hello ${input.ownerName}, your account is ready. Choose your password to sign in:`,
+      hours: 7 * 24,
+    });
+    return tenant;
+  }
   async addToken(
     tx: Prisma.TransactionClient,
     userId: string,
     email: string,
     purpose: TokenPurpose,
+    welcome?: { subject: string; intro: string; hours: number },
   ) {
     const token = opaqueToken();
     await tx.accountToken.updateMany({
@@ -208,7 +246,12 @@ export class Accounts {
         purpose,
         tokenHash: hashToken(token),
         expiresAt: new Date(
-          Date.now() + (purpose === "RESET_PASSWORD" ? 3600000 : 86400000),
+          Date.now() +
+            (welcome
+              ? welcome.hours * 3600000
+              : purpose === "RESET_PASSWORD"
+                ? 3600000
+                : 86400000),
         ),
       },
     });
@@ -218,10 +261,13 @@ export class Accounts {
       data: {
         recipient: email,
         subject:
-          purpose === "RESET_PASSWORD"
+          welcome?.subject ??
+          (purpose === "RESET_PASSWORD"
             ? "Reset your PortalFlow password"
-            : "Verify your PortalFlow email",
-        text: `Open ${config.WEB_ORIGIN}/${path}#token=${token}. If you did not request this, ignore this email.`,
+            : "Verify your PortalFlow email"),
+        text: welcome
+          ? `${welcome.intro}\n\n${config.WEB_ORIGIN}/${path}#token=${token}\n\nThis link works for 7 days. After that, use "Forgot password" on the sign-in page.`
+          : `Open ${config.WEB_ORIGIN}/${path}#token=${token}. If you did not request this, ignore this email.`,
       },
     });
   }
@@ -261,6 +307,12 @@ export class Accounts {
             ? { emailVerifiedAt: new Date() }
             : { passwordHash: passwordValue },
       });
+      // The link was opened from the inbox, which proves the address as well.
+      if (purpose === "RESET_PASSWORD")
+        await tx.user.updateMany({
+          where: { id: record.userId, emailVerifiedAt: null },
+          data: { emailVerifiedAt: new Date() },
+        });
       if (purpose === "RESET_PASSWORD")
         await tx.session.updateMany({
           where: { userId: record.userId, revokedAt: null },

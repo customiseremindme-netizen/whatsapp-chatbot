@@ -27,6 +27,8 @@ import {
   withinServiceWindow,
   assertCapacity,
   assertActive,
+  EntitlementError,
+  QUOTA_MESSAGE,
 } from "@portalflow/core";
 import { Database } from "./database";
 import { AuthRequest } from "./auth";
@@ -283,7 +285,10 @@ export class ConversationsController {
         "24-hour service window closed. Approved templates are required and not available in this release.",
       );
     const message = await this.database.db.$transaction(async (tx) => {
-      await assertActive(tx, req.auth.tenantId);
+      const { messages } = await assertActive(tx, req.auth.tenantId);
+      // Say so now, instead of showing a failed message a moment later.
+      if (conversation.connectionId && messages.remaining <= 0)
+        throw new EntitlementError(QUOTA_MESSAGE);
       await tx.conversation.updateMany({
         where: { id, tenantId: req.auth.tenantId },
         data: {
@@ -484,6 +489,18 @@ export class MockWhatsAppController {
   ) {
     canWrite(req);
     const data = parse(incomingSchema, body);
+    if (
+      await this.database.db.conversation.count({
+        where: {
+          tenantId: req.auth.tenantId,
+          connectionId: { not: null },
+          contact: { phone: data.phone },
+        },
+      })
+    )
+      throw new ConflictException(
+        "This is a real customer's conversation. Use another number for test messages.",
+      );
     await this.database.db.inboundEvent.createMany({
       data: [{ ...data, tenantId: req.auth.tenantId }],
       skipDuplicates: true,

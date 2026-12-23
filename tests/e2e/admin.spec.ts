@@ -138,11 +138,9 @@ test("admin assigns a manual plan and owner sees an enforced contact limit", asy
       .getByRole("link", { name: "Platform admin", exact: true })
       .click();
     await operator.getByRole("button", { name: "Plans", exact: true }).click();
-    const form = operator
-      .locator("section")
-      .filter({
-        has: operator.getByRole("heading", { name: "Add a plan", exact: true }),
-      });
+    const form = operator.locator("section").filter({
+      has: operator.getByRole("heading", { name: "Add a plan", exact: true }),
+    });
     await form.getByLabel("Plan name", { exact: true }).fill(plan);
     await form.getByLabel("Contacts", { exact: true }).fill("1");
     await form
@@ -154,11 +152,9 @@ test("admin assigns a manual plan and owner sees an enforced contact limit", asy
       .click();
     await operator.getByLabel("Search businesses").fill(business);
     await operator.getByRole("button", { name: "Search", exact: true }).click();
-    const card = operator
-      .locator("section")
-      .filter({
-        has: operator.getByRole("heading", { name: business, exact: true }),
-      });
+    const card = operator.locator("section").filter({
+      has: operator.getByRole("heading", { name: business, exact: true }),
+    });
     await card
       .getByRole("button", { name: "Manage plan access", exact: true })
       .click();

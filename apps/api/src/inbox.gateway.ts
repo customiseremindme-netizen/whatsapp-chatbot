@@ -30,6 +30,18 @@ export class InboxGateway implements OnGatewayConnection, OnModuleDestroy {
       );
     });
   }
+  /** Behind a proxy every socket shares its address, so use the visitor the proxy recorded. */
+  private address(socket: Socket) {
+    const forwarded = socket.handshake.headers["x-forwarded-for"];
+    const chain =
+      typeof forwarded === "string"
+        ? forwarded.split(",").map((value) => value.trim())
+        : [];
+    return (
+      (config.TRUST_PROXY && chain.at(-config.TRUST_PROXY)) ||
+      socket.handshake.address
+    );
+  }
   private async identity(socket: Socket) {
     const token = socket.handshake.headers.cookie
       ?.split(";")
@@ -61,7 +73,7 @@ export class InboxGateway implements OnGatewayConnection, OnModuleDestroy {
       const count = (await this.publisher.eval(
         "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",
         1,
-        `ws-limit:${socket.handshake.address}:${Math.floor(Date.now() / 60000)}`,
+        `ws-limit:${this.address(socket)}:${Math.floor(Date.now() / 60000)}`,
       )) as number;
       if (count > 30) {
         socket.disconnect(true);

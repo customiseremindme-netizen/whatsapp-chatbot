@@ -1,4 +1,8 @@
-import { lockTenant, subscriptionSummary } from "@portalflow/core";
+import {
+  lockTenant,
+  snapshotPlan,
+  subscriptionSummary,
+} from "@portalflow/core";
 import {
   Body,
   CanActivate,
@@ -27,6 +31,7 @@ import {
   planSchema,
   assignmentSchema,
 } from "@portalflow/shared";
+import type { Prisma } from "@portalflow/database";
 import { Database } from "./database";
 import { AuthRequest, Public } from "./auth";
 import { parse } from "./controllers";
@@ -113,6 +118,18 @@ export class AdminController {
         include: {
           _count: {
             select: { memberships: true, contacts: true, conversations: true },
+          },
+          subscription: {
+            select: {
+              planName: true,
+              status: true,
+              source: true,
+              expiresAt: true,
+            },
+          },
+          connections: {
+            where: { phoneNumberId: { not: null } },
+            select: { displayPhone: true, status: true },
           },
         },
       }),
@@ -209,6 +226,7 @@ export class AdminController {
         throw new BadRequestException("Choose an available plan");
       const summary = await subscriptionSummary(tx, id);
       if (
+        summary.usage.numbers > plan.maxNumbers ||
         summary.usage.contacts > plan.maxContacts ||
         summary.usage.bots > plan.maxBots ||
         summary.usage.members + summary.usage.invitations > plan.maxMembers
@@ -216,16 +234,30 @@ export class AdminController {
         throw new ConflictException(
           "Usage or reserved invitation seats exceed this plan. Reduce usage before downgrading.",
         );
+      // An automatic payment continues only while the client keeps the plan it pays for.
+      const keepPayment =
+        !!current?.checkoutId &&
+        current.planId === plan.id &&
+        input.status !== "CANCELLED";
+      if (current?.checkoutId && !keepPayment)
+        await tx.billingCheckout.updateMany({
+          where: {
+            id: current.checkoutId,
+            status: { in: ["ACTIVE", "PAST_DUE"] },
+          },
+          data: { cancelState: "NOW", lastCheckedAt: null },
+        });
       const data = {
+        ...snapshotPlan(plan),
         planId: plan.id,
-        planName: plan.name,
-        planRevision: plan.revision,
-        monthlyPaise: plan.monthlyPaise,
-        yearlyPaise: plan.yearlyPaise,
-        maxNumbers: plan.maxNumbers,
-        maxMembers: plan.maxMembers,
-        maxContacts: plan.maxContacts,
-        maxBots: plan.maxBots,
+        ...(keepPayment
+          ? {}
+          : {
+              source: "MANUAL",
+              interval: null,
+              checkoutId: null,
+              cancelAtPeriodEnd: false,
+            }),
         status: input.status,
         expiresAt,
       };
@@ -239,7 +271,7 @@ export class AdminController {
           actorId: req.auth.userId,
           action: "subscription.manual_grant",
           resourceId: id,
-          details: { ...input, source: "MANUAL", planRevision: plan.revision },
+          details: { ...input, planRevision: plan.revision },
         },
       });
       return subscriptionSummary(tx, id);
@@ -273,6 +305,13 @@ export class AdminController {
     ]);
     return { items, total, page: input.page, limit: input.limit };
   }
+  /** New businesses start on exactly one free plan. */
+  private async clearDefault(tx: Prisma.TransactionClient, except?: string) {
+    await tx.subscriptionPlan.updateMany({
+      where: { isDefault: true, ...(except ? { id: { not: except } } : {}) },
+      data: { isDefault: false, revision: { increment: 1 } },
+    });
+  }
   @Get("plans") plans() {
     return this.database.db.subscriptionPlan.findMany({
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -284,6 +323,7 @@ export class AdminController {
   ) {
     const input = parse(planSchema, body);
     return this.database.db.$transaction(async (tx) => {
+      if (input.isDefault) await this.clearDefault(tx);
       const plan = await tx.subscriptionPlan.create({ data: input });
       await tx.platformAuditLog.create({
         data: {
@@ -307,6 +347,7 @@ export class AdminController {
       body,
     );
     return this.database.db.$transaction(async (tx) => {
+      if (data.isDefault) await this.clearDefault(tx, id);
       const changed = await tx.subscriptionPlan.updateMany({
         where: { id, revision },
         data: { ...data, revision: { increment: 1 } },

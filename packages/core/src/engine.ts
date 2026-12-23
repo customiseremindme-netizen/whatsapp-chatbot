@@ -1,4 +1,9 @@
-import { assertActive, EntitlementError, lockTenant } from "./entitlements";
+import {
+  assertActive,
+  EntitlementError,
+  lockTenant,
+  QUOTA_MESSAGE,
+} from "./entitlements";
 import { Prisma, PrismaClient } from "@portalflow/database";
 import {
   Flow,
@@ -39,6 +44,8 @@ export async function executeInbound(
     simulationFlowId?: string | null;
     timerExecutionId?: string;
     reply?: InteractiveReply;
+    /** Photos, voice notes and similar are stored for the team but are never a typed answer. */
+    kind?: string;
   },
   conversationId: string,
   contactId: string,
@@ -62,8 +69,9 @@ export async function executeInbound(
     include: { flowVersion: true },
     orderBy: { createdAt: "desc" },
   });
+  let messagesLeft: number;
   try {
-    await assertActive(tx, event.tenantId);
+    messagesLeft = (await assertActive(tx, event.tenantId)).messages.remaining;
   } catch (error) {
     if (!(error instanceof EntitlementError)) throw error;
     if (execution)
@@ -110,6 +118,16 @@ export async function executeInbound(
     return;
   }
   if (event.timerExecutionId && !execution) return;
+  // Without messages left the customer would never see the next question, so the bot must
+  // not move forward. The incoming message stays unread in the inbox for the team.
+  if (conversation.connectionId && messagesLeft <= 0) {
+    if (event.timerExecutionId && execution?.status === "SLEEPING")
+      await tx.botExecution.update({
+        where: { id: execution.id },
+        data: { status: "CANCELLED", wakeAt: null, error: QUOTA_MESSAGE },
+      });
+    return;
+  }
   if (execution?.status === "SLEEPING") {
     // Incoming messages during a delay are stored, but never skip the delay or become an answer.
     if (
@@ -297,7 +315,7 @@ export async function executeInbound(
       });
       return;
     }
-    const input = event.text.trim();
+    const input = event.kind === "MEDIA" ? "" : event.text.trim();
     const valid =
       waiting.data.inputKind === "email"
         ? emailSchema.safeParse(input).success

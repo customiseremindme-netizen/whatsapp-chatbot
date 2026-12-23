@@ -10,6 +10,7 @@ import {
   makeNode,
   quotationFlow,
 } from "../../packages/shared/src";
+const API = process.env.TEST_API_URL ?? "http://localhost:4000/api/v1";
 const db = createDatabase(),
   origin = "http://localhost:3000";
 const userIds: string[] = [],
@@ -19,7 +20,7 @@ class Client {
   cookies = new Map<string, string>();
   tenantId = "";
   async call(path: string, method = "GET", body?: unknown) {
-    const r = await fetch("http://localhost:4000/api/v1" + path, {
+    const r = await fetch(API + path, {
       method,
       headers: {
         Origin: origin,

@@ -6,7 +6,7 @@ import { createDatabase } from "../../packages/database/src";
 import { recordStatus } from "../../packages/core/src";
 import { io } from "../../apps/web/src/lib/socket";
 const db = createDatabase();
-const base = "http://localhost:4000/api/v1";
+const base = process.env.TEST_API_URL ?? "http://localhost:4000/api/v1";
 const origin = "http://localhost:3000";
 const ids: string[] = [],
   tenants: string[] = [],
@@ -58,7 +58,7 @@ class Client {
     tenants.push(this.tenantId);
   }
   socket() {
-    return io("http://localhost:4000", {
+    return io(new URL(base).origin, {
       transports: ["websocket"],
       extraHeaders: { Origin: origin, Cookie: this.header() },
       reconnection: false,

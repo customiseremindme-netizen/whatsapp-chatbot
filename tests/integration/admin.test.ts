@@ -2,6 +2,7 @@ import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "../../packages/database/src";
 import { defaultConfiguration } from "../../packages/shared/src";
+const API = process.env.TEST_API_URL ?? "http://localhost:4000/api/v1";
 const db = createDatabase();
 const tenantIds: string[] = [],
   userIds: string[] = [],
@@ -13,7 +14,7 @@ class Client {
   userId = "";
   email = "";
   async call(path: string, method = "GET", body?: unknown, csrf = true) {
-    const res = await fetch("http://localhost:4000/api/v1" + path, {
+    const res = await fetch(API + path, {
       method,
       headers: {
         Origin: "http://localhost:3000",
@@ -110,9 +111,7 @@ describe.sequential(
       expect(
         (await owner.call(`/admin/plans/${randomUUID()}`, "PATCH", {})).status,
       ).toBe(403);
-      const anonymous = await fetch(
-        "http://localhost:4000/api/v1/admin/overview",
-      );
+      const anonymous = await fetch(API + "/admin/overview");
       expect(anonymous.status).toBe(401);
     });
     it("returns stored totals and sanitized user records", async () => {
@@ -240,9 +239,7 @@ describe.sequential(
       expect(
         (await admin.call("/admin/configuration", "PATCH", change)).status,
       ).toBe(409);
-      const value = await (
-        await fetch("http://localhost:4000/api/v1/configuration")
-      ).json();
+      const value = await (await fetch(API + "/configuration")).json();
       expect(value.brandName).toBe("Test brand");
       expect(
         (

@@ -55,5 +55,5 @@ select {
 }
 
 @theme inline {
-  --color-blue-600: var(--brand-primary, #2563EB);
+  --color-blue-600: var(--brand-primary, #2563eb);
 }

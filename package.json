@@ -10,7 +10,7 @@
     "typecheck": "turbo typecheck && tsc -p tsconfig.tests.json",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:integration": "node --env-file=.env scripts/env.mjs vitest run --config vitest.integration.config.ts",
+    "test:integration": "node --env-file=.env scripts/test-integration.mjs",
     "test:e2e": "playwright test",
     "db:generate": "node --env-file=.env scripts/env.mjs pnpm --filter @portalflow/database generate",
     "db:migrate": "node --env-file=.env scripts/env.mjs pnpm --filter @portalflow/database migrate",

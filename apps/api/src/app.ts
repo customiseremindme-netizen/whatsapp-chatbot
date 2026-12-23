@@ -1,6 +1,12 @@
-import { BillingController } from "./billing";
+import { AdminCommerceController } from "./admin-commerce";
+import { BillingController, PricingController } from "./billing";
 import "reflect-metadata";
-import { EntitlementError } from "@portalflow/core";
+import {
+  ensureCatalogue,
+  EntitlementError,
+  PaymentError,
+  SetupError,
+} from "@portalflow/core";
 import {
   AdminController,
   ConfigurationController,
@@ -18,8 +24,9 @@ import {
   Inject,
 } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
-import { Response, Request, NextFunction } from "express";
+import { json, Response, Request, NextFunction } from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import Redis from "ioredis";
@@ -34,12 +41,17 @@ import {
   MockWhatsAppController,
 } from "./messaging";
 import { InboxGateway } from "./inbox.gateway";
+import { WebhooksController } from "./webhooks";
+import { Connections, WhatsAppController } from "./whatsapp";
 @Catch()
 class Errors implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse<Response>();
-    const status =
-      error instanceof EntitlementError
+    const expected =
+      error instanceof SetupError || error instanceof PaymentError;
+    const status = expected
+      ? 400
+      : error instanceof EntitlementError
         ? 403
         : error instanceof HttpException
           ? error.getStatus()
@@ -56,9 +68,11 @@ class Errors implements ExceptionFilter {
       error:
         error instanceof EntitlementError
           ? { message: error.message, code: error.code }
-          : error instanceof HttpException
-            ? error.getResponse()
-            : "Internal server error",
+          : expected
+            ? { message: error.message }
+            : error instanceof HttpException
+              ? error.getResponse()
+              : "Internal server error",
     });
   }
 }
@@ -73,7 +87,11 @@ class Health {
 @Module({
   controllers: [
     BillingController,
+    PricingController,
+    WebhooksController,
+    WhatsAppController,
     AdminController,
+    AdminCommerceController,
     ConfigurationController,
     BotsController,
     LeadsController,
@@ -88,17 +106,20 @@ class Health {
     PlatformAdminGuard,
     Database,
     Accounts,
+    Connections,
     InboxGateway,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })
 class AppModule {}
 export async function createApp() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
     logger: ["error", "warn", "log"],
   });
+  app.set("trust proxy", config.TRUST_PROXY);
   app.enableShutdownHooks();
+  await ensureCatalogue(app.get(Database).db);
   app.setGlobalPrefix("api/v1");
   app.useGlobalFilters(new Errors());
   app.use(helmet());
@@ -118,7 +139,10 @@ export async function createApp() {
   );
   await redis.connect();
   app.use(async (req: Request, res: Response, next: NextFunction) => {
+    // Meta and Razorpay send no Origin. Their requests are authenticated by signature.
+    const webhook = req.path.startsWith("/api/v1/webhooks/");
     if (
+      !webhook &&
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
       req.headers.origin !== config.WEB_ORIGIN
     ) {
@@ -133,13 +157,18 @@ export async function createApp() {
           "/api/v1/auth/sessions",
           "/api/v1/auth/refresh",
         ].includes(req.path);
-      const key = `limit:${auth ? "auth" : "api"}:${req.ip}:${Math.floor(Date.now() / 60000)}`;
+      const [bucket, limit] = webhook
+        ? ["webhook", 3000]
+        : auth
+          ? ["auth", 30]
+          : ["api", 300];
+      const key = `limit:${bucket}:${req.ip}:${Math.floor(Date.now() / 60000)}`;
       const count = (await redis.eval(
         "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",
         1,
         key,
       )) as number;
-      if (count > (auth ? 30 : 300)) {
+      if (count > (limit as number)) {
         res.setHeader("Retry-After", "60");
         res.status(429).json({ error: "Too many requests" });
         return;
@@ -149,6 +178,19 @@ export async function createApp() {
       res.status(503).json({ error: "Rate limiter unavailable" });
     }
   });
+  // Meta may send up to 3 MB. Other routes keep the framework's small default. The wrapper
+  // is required: the framework skips its own JSON parser when it finds one registered directly.
+  const webhookBody = json({
+    limit: "3mb",
+    verify: (req, _res, body) => {
+      (req as Request & { rawBody?: Buffer }).rawBody = body;
+    },
+  });
+  app.use(
+    "/api/v1/webhooks",
+    (req: Request, res: Response, next: NextFunction) =>
+      webhookBody(req, res, next),
+  );
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()

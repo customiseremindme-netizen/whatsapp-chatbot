@@ -54,6 +54,12 @@ model Tenant {
   flowVersions BotFlowVersion[]
   executions BotExecution[]
   leads Lead[]
+  // Purchased messages that do not expire. Used only after the monthly allowance.
+  messageCredits Int @default(0)
+  connections WhatsAppConnection[]
+  usage MessageUsage[]
+  checkouts BillingCheckout[]
+  payments Payment[]
 }
 model TenantMembership {
   id String @id @default(uuid()) @db.Uuid
@@ -128,6 +134,8 @@ model EmailOutbox {
   attempts Int @default(0)
   sentAt DateTime?
   lastError String?
+  // Set for automatic notices so repeated jobs never send the same email twice.
+  dedupeKey String? @unique
   createdAt DateTime @default(now())
   @@index([sentAt,createdAt])
 }
@@ -178,6 +186,9 @@ model Conversation {
   status String @default("OPEN")
   humanTakeover Boolean @default(false)
   unread Boolean @default(true)
+  // Null means a test conversation: replies never reach a real phone.
+  connectionId String? @db.Uuid
+  connection WhatsAppConnection? @relation(fields:[connectionId,tenantId],references:[id,tenantId],onDelete:NoAction,onUpdate:NoAction)
   lastInboundAt DateTime?
   lastActivityAt DateTime @default(now())
   createdAt DateTime @default(now())
@@ -207,6 +218,12 @@ model Message {
   providerId String? @unique
   error String?
   attempts Int @default(0)
+  // A claim is taken before the network call, so a crash can never send twice.
+  claimedAt DateTime?
+  nextAttemptAt DateTime?
+  connectionId String? @db.Uuid
+  quotaPeriod String?
+  quotaSource String?
   botExecutionId String? @db.Uuid
   botExecution BotExecution? @relation(fields:[botExecutionId,tenantId],references:[id,tenantId],onDelete:Cascade)
   createdAt DateTime @default(now())
@@ -240,7 +257,14 @@ model InboundEvent {
   simulationFlow BotFlow? @relation(fields:[simulationFlowId,tenantId],references:[id,tenantId],onDelete:Cascade)
   phone String
   text String
+  kind String @default("TEXT")
+  contactName String?
+  connectionId String? @db.Uuid
+  connection WhatsAppConnection? @relation(fields:[connectionId,tenantId],references:[id,tenantId],onDelete:NoAction,onUpdate:NoAction)
   status String @default("PENDING")
+  attempts Int @default(0)
+  // Arrival order. WhatsApp timestamps have one-second precision, so they can tie.
+  receivedAt DateTime @default(now())
   processedAt DateTime?
   createdAt DateTime @default(now())
   tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
@@ -350,6 +374,8 @@ model Lead {
 
 model SubscriptionPlan {
   subscriptions TenantSubscription[]
+  checkouts BillingCheckout[]
+  providerPlans ProviderPlan[]
   id String @id @default(uuid()) @db.Uuid
   name String
   monthlyPaise Int
@@ -359,6 +385,10 @@ model SubscriptionPlan {
   maxMembers Int
   maxContacts Int
   maxBots Int
+  description String @default("")
+  monthlyMessages Int @default(1000)
+  // The free plan every new business starts on. At most one (partial unique index).
+  isDefault Boolean @default(false)
   archived Boolean @default(false)
   revision Int @default(1)
   createdAt DateTime @default(now())
@@ -397,6 +427,10 @@ model TenantSubscription {
   maxMembers Int
   maxContacts Int
   maxBots Int
+  monthlyMessages Int @default(1000)
+  interval String?
+  checkoutId String? @db.Uuid
+  cancelAtPeriodEnd Boolean @default(false)
   status String @default("ACTIVE")
   source String @default("MANUAL")
   expiresAt DateTime
@@ -406,4 +440,145 @@ model TenantSubscription {
   tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
   plan SubscriptionPlan @relation(fields:[planId],references:[id],onDelete:Restrict)
   @@index([status,expiresAt])
+}
+
+model WhatsAppConnection {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  label String
+  // OWN: the business uses its own Meta app. PLATFORM: the platform's Meta app and token.
+  mode String
+  // Null once disconnected, which frees the number to be connected again.
+  phoneNumberId String? @unique
+  previousPhoneNumberId String?
+  wabaId String
+  displayPhone String
+  verifiedName String?
+  quality String?
+  tokenCipher String?
+  appSecretCipher String?
+  verifyTokenCipher String
+  status String @default("ACTIVE")
+  lastError String?
+  webhookVerifiedAt DateTime?
+  lastWebhookAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  conversations Conversation[]
+  inboundEvents InboundEvent[]
+  usage MessageUsage[]
+  @@unique([id,tenantId])
+  @@index([tenantId,createdAt])
+}
+model MessageUsage {
+  tenantId String @db.Uuid
+  connectionId String @db.Uuid
+  // Calendar month in the workspace timezone, for example 2026-12.
+  period String
+  sent Int @default(0)
+  fromCredits Int @default(0)
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  connection WhatsAppConnection @relation(fields:[connectionId,tenantId],references:[id,tenantId],onDelete:Cascade)
+  @@id([tenantId,period,connectionId])
+}
+model MessagePack {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  messages Int
+  pricePaise Int
+  archived Boolean @default(false)
+  revision Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  checkouts BillingCheckout[]
+}
+model ProviderPlan {
+  id String @id @default(uuid()) @db.Uuid
+  // Public key ID: test and live accounts hold separate plans.
+  account String
+  planId String @db.Uuid
+  interval String
+  amountPaise Int
+  name String
+  providerPlanId String
+  createdAt DateTime @default(now())
+  plan SubscriptionPlan @relation(fields:[planId],references:[id],onDelete:Cascade)
+  @@unique([account,planId,interval,amountPaise,name])
+}
+model BillingCheckout {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  kind String
+  provider String
+  planId String? @db.Uuid
+  packId String? @db.Uuid
+  interval String?
+  description String
+  basePaise Int
+  taxPaise Int
+  totalPaise Int
+  // Exactly what was offered at purchase time; later catalogue edits never change it.
+  snapshot Json
+  providerRef String? @unique
+  url String?
+  status String @default("PENDING")
+  currentEnd DateTime?
+  // AT_PERIOD_END was accepted by the provider. NOW is a queued immediate cancellation.
+  cancelState String?
+  lastEventAt DateTime?
+  lastCheckedAt DateTime?
+  lastError String?
+  createdBy String? @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  plan SubscriptionPlan? @relation(fields:[planId],references:[id],onDelete:Restrict)
+  pack MessagePack? @relation(fields:[packId],references:[id],onDelete:Restrict)
+  payments Payment[]
+  @@index([tenantId,createdAt])
+  @@index([status,lastCheckedAt])
+}
+model Payment {
+  id String @id @default(uuid()) @db.Uuid
+  receiptNumber Int @unique @default(autoincrement())
+  tenantId String @db.Uuid
+  checkoutId String? @db.Uuid
+  provider String
+  providerPaymentId String @unique
+  description String
+  basePaise Int
+  taxPaise Int
+  totalPaise Int
+  currency String @default("INR")
+  status String
+  reference String?
+  recordedBy String? @db.Uuid
+  paidAt DateTime
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields:[tenantId],references:[id],onDelete:Cascade)
+  checkout BillingCheckout? @relation(fields:[checkoutId],references:[id],onDelete:SetNull)
+  @@index([tenantId,paidAt])
+  @@index([paidAt])
+}
+model IntegrationSetting {
+  id String @id
+  config Json @default("{}")
+  secretCipher String?
+  status String @default("SAVED")
+  lastError String?
+  lastWebhookAt DateTime?
+  revision Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model WebhookReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  provider String
+  externalId String
+  outcome String
+  createdAt DateTime @default(now())
+  @@unique([provider,externalId])
+  @@index([createdAt])
 }
