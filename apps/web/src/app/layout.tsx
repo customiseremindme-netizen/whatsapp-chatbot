@@ -7,7 +7,7 @@ import Providers from "./providers";
 import { brandColours } from "../lib/colour";
 import { readConfiguration } from "../lib/server";
 export async function generateMetadata(): Promise<Metadata> {
-  const { brandName } = await readConfiguration();
+  const { brandName, primaryColor, accentColor } = await readConfiguration();
   const title = `${brandName}: WhatsApp chatbot and team inbox`,
     description =
       "A chatbot answers your WhatsApp customers at once, writes down what they need and calls your team when a person should step in. Free to start.";
@@ -16,7 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: title, template: `%s | ${brandName}` },
     description,
     openGraph: { title, description, siteName: brandName, type: "website" },
-    icons: { icon: "/brand-icon" },
+    // The colours in the address make browsers fetch the picture again after a change.
+    icons: {
+      icon: `/brand-icon?${primaryColor}${accentColor}`.replaceAll("#", ""),
+    },
   };
 }
 export async function generateViewport(): Promise<Viewport> {

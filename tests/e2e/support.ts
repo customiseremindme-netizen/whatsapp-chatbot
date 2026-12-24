@@ -2,7 +2,16 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { spawn, type ChildProcess } from "node:child_process";
 import { test, type Page } from "@playwright/test";
+import Redis from "../../apps/api/node_modules/ioredis/built/index.js";
 export const origin = "http://localhost:3000";
+process.loadEnvFile(".env");
+const limits = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379");
+test.beforeEach(async () => {
+  // All tests sign up from one address. Only this application's counters are removed.
+  const counters = await limits.keys("limit:*");
+  if (counters.length) await limits.del(...counters);
+});
+test.afterAll(() => limits.disconnect());
 /** Different in every run, and in files that run at the same time. */
 export const unique = () => randomUUID().slice(0, 8);
 export async function signIn(

@@ -134,11 +134,11 @@ function Enquiries() {
         >
           <div className="min-w-0">
             <p className="font-semibold">{name}</p>
-            <p className="truncate text-sm text-muted">{need}</p>
+            <p className="text-pretty text-sm text-muted">{need}</p>
           </div>
           <Select
             aria-label={`Sample stage for ${name}`}
-            className="w-40 shrink-0"
+            className="w-44 shrink-0"
             value={stages[index]}
             onChange={(event) =>
               setStages(stages.with(index, event.target.value))

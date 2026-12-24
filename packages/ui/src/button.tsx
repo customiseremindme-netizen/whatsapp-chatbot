@@ -13,7 +13,7 @@ export const buttonStyle = cva(
         outline:
           "border border-line bg-surface text-ink hover:border-link hover:text-link",
         ghost: "text-ink hover:bg-sunken",
-        destructive: "bg-bad text-white hover:brightness-90",
+        destructive: "bg-danger text-white hover:brightness-90",
       },
       size: {
         default: "min-h-11 px-4 text-sm",

@@ -23,6 +23,7 @@
   --warn-soft: #fdf0d3;
   --bad: #b3261e;
   --bad-soft: #fdeae8;
+  --danger: #b3261e;
   --side: var(--brand);
   --on-side: var(--on-brand);
 }
@@ -43,6 +44,7 @@
   --warn-soft: #3d2f10;
   --bad: #ff9d94;
   --bad-soft: #46201d;
+  --danger: #c5362c;
   --side: color-mix(in oklab, var(--brand) 42%, #0c0d13);
   --on-side: #eef0f8;
 }
@@ -73,6 +75,7 @@
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-warn-mark: var(--warn-mark);
+  --color-danger: var(--danger);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
 }
@@ -99,9 +102,12 @@
   }
   label {
     display: block;
-    margin-bottom: 0.4rem;
     font-size: 0.875rem;
     font-weight: 600;
+  }
+  /* A tick box or choice sits inside its label, so only names above a field need this gap. */
+  label:not(:has(input)) {
+    margin-bottom: 0.4rem;
   }
   a,
   button,

@@ -30,11 +30,13 @@ export function Dialog({
   title,
   onClose,
   wide = false,
+  className,
   children,
 }: React.PropsWithChildren<{
   title: string;
   onClose: () => void;
   wide?: boolean;
+  className?: string;
 }>) {
   const ref = React.useRef<HTMLDialogElement>(null),
     heading = React.useId();
@@ -61,7 +63,7 @@ export function Dialog({
       }}
       // The window fills the element, so a press on the element itself is outside it.
       onMouseDown={(event) => event.target === ref.current && onClose()}
-      className={cn("dialog", wide ? "max-w-2xl" : "max-w-md")}
+      className={cn("dialog", wide ? "max-w-2xl" : "max-w-md", className)}
     >
       <div className="p-5 sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-4">

@@ -6,7 +6,6 @@ import {
 } from "./entitlements";
 import { Prisma, PrismaClient } from "@portalflow/database";
 import {
-  Flow,
   flowSchema,
   validateFlow,
   condition,

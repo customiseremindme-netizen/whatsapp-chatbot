@@ -73,8 +73,12 @@ test("super admin edits the plans, and the name and colours of the site, without
     ).toBeVisible();
     const context = await browser.newContext(),
       visitor = await context.newPage();
-    await visitor.goto(`${origin}/`);
-    await expect(visitor).toHaveTitle(/PortalFlow Admin Test/);
+    await expect(async () => {
+      await visitor.goto(`${origin}/`);
+      await expect(visitor).toHaveTitle(/PortalFlow Admin Test/, {
+        timeout: 500,
+      });
+    }).toPass({ timeout: 10000 });
     expect(await brand(visitor)).toBe("#115E59");
     await context.close();
     await page.getByRole("link", { name: "History", exact: true }).click();
@@ -236,8 +240,7 @@ test("the admin adds a client, records a bank transfer, gives messages and suspe
   await window.getByRole("button", { name: "Close" }).click();
   await page.getByRole("link", { name: "Payments", exact: true }).click();
   await page.getByLabel("Search payments").fill(name);
-  await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
-  await expect(page.getByText("UPI 123456")).toBeVisible();
+  await expect(page.getByRole("row", { name })).toContainText("UPI 123456");
   // The history names the client, so everything done for one client can be found.
   await page.getByRole("link", { name: "History", exact: true }).click();
   await page.getByLabel("Search the history").fill(name);

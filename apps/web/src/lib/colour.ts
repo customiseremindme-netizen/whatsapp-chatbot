@@ -1,3 +1,7 @@
+import {
+  defaultConfiguration,
+  type PlatformConfiguration,
+} from "@portalflow/shared";
 /** Readable colours for any brand colour that the super admin picks. */
 const channels = (hex: string) =>
   [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
@@ -37,6 +41,57 @@ function readable(colour: string, background: string) {
   }
   return towards;
 }
+/** The hue, saturation and lightness of a colour, the last two from 0 to 1. */
+function hsl(hex: string) {
+  const [red, green, blue] = channels(hex).map((value) => value / 255);
+  const high = Math.max(red!, green!, blue!),
+    low = Math.min(red!, green!, blue!),
+    range = high - low,
+    light = (high + low) / 2;
+  if (!range) return { hue: 0, strength: 0, light };
+  const part =
+    high === red
+      ? (green! - blue!) / range
+      : high === green
+        ? (blue! - red!) / range + 2
+        : (red! - green!) / range + 4;
+  return {
+    hue: (((part * 60) % 360) + 360) % 360,
+    strength: range / (1 - Math.abs(2 * light - 1)),
+    light,
+  };
+}
+function fromHsl(hue: number, strength: number, light: number) {
+  const reach = strength * Math.min(light, 1 - light);
+  return `#${[0, 8, 4]
+    .map((start) => {
+      const step = (start + hue / 30) % 12;
+      return Math.round(
+        255 * (light - reach * Math.max(-1, Math.min(step - 3, 9 - step, 1))),
+      )
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+}
+/**
+ * A light tint of a colour for links on a dark page. Mixing in white alone turns a deep
+ * blue grey, and the link then looks like ordinary text, so this keeps the colour strong.
+ */
+function glow(colour: string, background: string) {
+  const { hue, strength, light } = hsl(colour);
+  // Greys stay grey, and very strong colours calm down, so no link shines like a neon sign.
+  const kept = strength < 0.25 ? strength : 0.75;
+  for (
+    let lightness = Math.max(light, 0.68);
+    lightness < 1;
+    lightness += 0.02
+  ) {
+    const shade = fromHsl(hue, kept, lightness);
+    if (contrast(shade, background) >= 6) return shade;
+  }
+  return white;
+}
 export function brandColours(brand: string, accent: string) {
   return {
     "--brand": brand,
@@ -46,6 +101,23 @@ export function brandColours(brand: string, accent: string) {
     "--accent-on-brand": readable(accent, brand),
     "--accent-on-ink": readable(accent, mix(dark, brand, 0.22)),
     "--link-light": readable(brand, mix(white, brand, 0.12)),
-    "--link-dark": readable(brand, mix("#191c28", brand, 0.36)),
+    "--link-dark": glow(brand, mix("#191c28", brand, 0.36)),
   };
 }
+export type Colours = Pick<
+  PlatformConfiguration,
+  "primaryColor" | "accentColor"
+>;
+/** Pairs that go well together, for people who do not want to pick colours themselves. */
+export const colourPairs: (Colours & { name: string })[] = [
+  {
+    name: "Blue and lime",
+    primaryColor: defaultConfiguration.primaryColor,
+    accentColor: defaultConfiguration.accentColor,
+  },
+  { name: "Forest and amber", primaryColor: "#14532D", accentColor: "#FBBF24" },
+  { name: "Violet and mint", primaryColor: "#5B21B6", accentColor: "#6EE7B7" },
+  { name: "Teal and coral", primaryColor: "#0F5C58", accentColor: "#FF9A76" },
+  { name: "Wine and peach", primaryColor: "#7A1F3D", accentColor: "#FFC48C" },
+  { name: "Black and yellow", primaryColor: "#23262F", accentColor: "#FACC15" },
+];

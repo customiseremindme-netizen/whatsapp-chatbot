@@ -214,7 +214,12 @@ function ClientWindow({
   const [panel, setPanel] = useState<Panel>("plan"),
     { _count: size } = business;
   return (
-    <Dialog wide title={business.name} onClose={onClose}>
+    <Dialog
+      title={business.name}
+      onClose={onClose}
+      // Keeps the buttons in one place while the content below them changes.
+      className="max-w-3xl max-sm:min-h-[calc(100dvh-2rem)] sm:mt-[6dvh] sm:max-h-[calc(94dvh-1rem)]"
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
         <State business={business} />
         <span>

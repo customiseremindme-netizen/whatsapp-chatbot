@@ -317,28 +317,28 @@ export const quotationFlow: Flow = {
   schemaVersion: 1,
   nodes: [
     makeNode("start", "start", 240, 0),
-    makeNode("welcome", "text", 240, 170, {
+    makeNode("welcome", "text", 240, 200, {
       text: "Welcome! Let’s prepare your quotation.",
     }),
-    makeNode("name", "ask", 240, 340, {
+    makeNode("name", "ask", 240, 400, {
       text: "What is your name?",
       variable: "name",
     }),
-    makeNode("requirement", "ask", 240, 510, {
+    makeNode("requirement", "ask", 240, 600, {
       text: "What do you need?",
       variable: "requirement",
     }),
-    makeNode("quantity", "ask", 240, 680, {
+    makeNode("quantity", "ask", 240, 800, {
       text: "What quantity do you need?",
       variable: "quantity",
       inputKind: "number",
     }),
-    makeNode("lead", "create_lead", 240, 850),
-    makeNode("tag", "apply_tag", 240, 1020, { value: "Quotation Lead" }),
-    makeNode("confirm", "text", 240, 1190, {
+    makeNode("lead", "create_lead", 240, 1000),
+    makeNode("tag", "apply_tag", 240, 1200, { value: "Quotation Lead" }),
+    makeNode("confirm", "text", 240, 1400, {
       text: "Thanks {{name}}. Your request for {{quantity}} × {{requirement}} has been recorded.",
     }),
-    makeNode("end", "end", 240, 1360),
+    makeNode("end", "end", 240, 1600),
   ],
   edges: [
     "start",
@@ -390,10 +390,10 @@ export const flowTemplates: FlowTemplate[] = [
     summary: "Greets every new customer at once.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("welcome", "text", 240, 170, {
+      makeNode("welcome", "text", 240, 200, {
         text: "Welcome! A teammate will help with your enquiry.",
       }),
-      makeNode("end", "end", 240, 340),
+      makeNode("end", "end", 240, 400),
     ]),
   },
   {
@@ -402,20 +402,20 @@ export const flowTemplates: FlowTemplate[] = [
     summary: "Asks for a name and email, then saves a lead.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("name", "ask", 240, 170, {
+      makeNode("name", "ask", 240, 200, {
         text: "What is your name?",
         variable: "name",
       }),
-      makeNode("email", "ask", 240, 340, {
+      makeNode("email", "ask", 240, 400, {
         text: "What is your email address?",
         variable: "email",
         inputKind: "email",
       }),
-      makeNode("lead", "create_lead", 240, 510),
-      makeNode("thanks", "text", 240, 680, {
+      makeNode("lead", "create_lead", 240, 600),
+      makeNode("thanks", "text", 240, 800, {
         text: "Thanks {{name}}. Your enquiry has been recorded.",
       }),
-      makeNode("end", "end", 240, 850),
+      makeNode("end", "end", 240, 1000),
     ]),
   },
   ...[
@@ -427,12 +427,12 @@ export const flowTemplates: FlowTemplate[] = [
     summary: `Asks which ${variable} the customer wants, then passes the chat to your team.`,
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("question", "ask", 240, 170, {
+      makeNode("question", "ask", 240, 200, {
         text: text!,
         variable: variable!,
       }),
-      makeNode("lead", "create_lead", 240, 340),
-      makeNode("handoff", "handoff", 240, 510, {
+      makeNode("lead", "create_lead", 240, 400),
+      makeNode("handoff", "handoff", 240, 600, {
         text: "Your enquiry is recorded. A teammate will share verified details.",
       }),
     ]),
@@ -449,11 +449,11 @@ export const flowTemplates: FlowTemplate[] = [
     summary: "Asks for the order number, then passes the chat to your team.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("order", "ask", 240, 170, {
+      makeNode("order", "ask", 240, 200, {
         text: "Please share your order number.",
         variable: "order_number",
       }),
-      makeNode("handoff", "handoff", 240, 340, {
+      makeNode("handoff", "handoff", 240, 400, {
         text: "A teammate will check order {{order_number}} and confirm its status.",
       }),
     ]),
@@ -464,12 +464,12 @@ export const flowTemplates: FlowTemplate[] = [
     summary: "Notes the preferred date and time for you to confirm.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("date", "ask", 240, 170, {
+      makeNode("date", "ask", 240, 200, {
         text: "What date and time would you prefer?",
         variable: "requested_time",
       }),
-      makeNode("lead", "create_lead", 240, 340),
-      makeNode("handoff", "handoff", 240, 510, {
+      makeNode("lead", "create_lead", 240, 400),
+      makeNode("handoff", "handoff", 240, 600, {
         text: "Your appointment request is recorded. A teammate must confirm availability; it is not yet booked.",
       }),
     ]),
@@ -480,11 +480,11 @@ export const flowTemplates: FlowTemplate[] = [
     summary: "Notes the question, then passes the chat to your team.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("question", "ask", 240, 170, {
+      makeNode("question", "ask", 240, 200, {
         text: "What would you like to know?",
         variable: "question",
       }),
-      makeNode("handoff", "handoff", 240, 340, {
+      makeNode("handoff", "handoff", 240, 400, {
         text: "A teammate will answer using verified business information.",
       }),
     ]),
@@ -495,11 +495,11 @@ export const flowTemplates: FlowTemplate[] = [
     summary: "Notes the problem, then passes the chat to your team.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("issue", "ask", 240, 170, {
+      makeNode("issue", "ask", 240, 200, {
         text: "Please describe the issue.",
         variable: "issue",
       }),
-      makeNode("handoff", "handoff", 240, 340, {
+      makeNode("handoff", "handoff", 240, 400, {
         text: "Your support request has been handed to the team.",
       }),
     ]),
@@ -510,7 +510,7 @@ export const flowTemplates: FlowTemplate[] = [
     summary: "Passes every chat to a person right away.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("handoff", "handoff", 240, 170, {
+      makeNode("handoff", "handoff", 240, 200, {
         text: "Connecting you with a teammate. Please wait for their reply.",
       }),
     ]),

@@ -2,27 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
-import {
-  defaultConfiguration,
-  type PlatformConfiguration,
-} from "@portalflow/shared";
+import type { PlatformConfiguration } from "@portalflow/shared";
 import { Alert, Button, Card, cn, Field, Input, Loading } from "@portalflow/ui";
 import { api } from "../../lib/api";
+import { colourPairs, type Colours } from "../../lib/colour";
 import { Mark, useBranding } from "../branding";
 import { useAction } from "../parts";
-type Colours = Pick<PlatformConfiguration, "primaryColor" | "accentColor">;
-const pairs: (Colours & { name: string })[] = [
-  {
-    name: "Blue and lime",
-    primaryColor: defaultConfiguration.primaryColor,
-    accentColor: defaultConfiguration.accentColor,
-  },
-  { name: "Forest and amber", primaryColor: "#14532D", accentColor: "#FBBF24" },
-  { name: "Violet and mint", primaryColor: "#5B21B6", accentColor: "#6EE7B7" },
-  { name: "Teal and coral", primaryColor: "#0F5C58", accentColor: "#FF9A76" },
-  { name: "Wine and peach", primaryColor: "#7A1F3D", accentColor: "#FFC48C" },
-  { name: "Black and yellow", primaryColor: "#23262F", accentColor: "#FACC15" },
-];
 const same = (one: Colours, two: Colours) =>
   one.primaryColor.toUpperCase() === two.primaryColor.toUpperCase() &&
   one.accentColor.toUpperCase() === two.accentColor.toUpperCase();
@@ -80,7 +65,7 @@ function LookForm({ saved }: { saved: PlatformConfiguration }) {
               colours after you save.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              {pairs.map((pair) => (
+              {colourPairs.map((pair) => (
                 <button
                   key={pair.name}
                   type="button"

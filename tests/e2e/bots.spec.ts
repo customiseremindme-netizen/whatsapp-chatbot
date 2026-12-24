@@ -194,8 +194,7 @@ test("build with the step list, test the draft before publishing, undo and come 
   await say(page, "Ravi");
   await expect(chat.getByText("What is your email address?")).toBeVisible();
   await say(page, "not an email");
-  // The question comes again when the answer does not fit.
-  await expect(chat.getByText("What is your email address?")).toHaveCount(2);
+  await expect(chat.getByText(/complete email address/)).toBeVisible();
   await say(page, "ravi@example.com");
   await expect(chat.getByText("The chatbot is done.")).toBeVisible();
   await expect(chat.getByText("You get this lead:")).toBeVisible();

@@ -67,9 +67,7 @@ export function Check({
   hint?: React.ReactNode;
 }) {
   return (
-    <label
-      className={cn("mb-0 flex cursor-pointer items-start gap-3", className)}
-    >
+    <label className={cn("flex cursor-pointer items-start gap-3", className)}>
       <input
         type="checkbox"
         {...props}
@@ -96,7 +94,7 @@ export function Choice({
   return (
     <label
       className={cn(
-        "mb-0 flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors hover:border-link has-checked:border-link has-checked:bg-tint",
+        "flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors hover:border-link has-checked:border-link has-checked:bg-tint",
         className,
       )}
     >

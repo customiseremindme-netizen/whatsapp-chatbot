@@ -57,15 +57,19 @@ export function Mark({
     >
       <path
         d="M9 3h14a7 7 0 0 1 7 7v8a7 7 0 0 1-7 7h-7.6l-5.7 4.6A1 1 0 0 1 8 28.8V25a7 7 0 0 1-6-7v-8a7 7 0 0 1 7-7Z"
-        className={inverse ? "fill-accent" : "fill-brand"}
+        className={inverse ? "fill-accent" : "fill-brand dark:fill-accent"}
       />
       <path
         d="M9.5 11h13"
-        className={inverse ? "stroke-on-accent" : "stroke-on-brand"}
+        className={
+          inverse ? "stroke-on-accent" : "stroke-on-brand dark:stroke-on-accent"
+        }
       />
       <path
         d="M9.5 17.2h7"
-        className={inverse ? "stroke-on-accent" : "stroke-accent"}
+        className={
+          inverse ? "stroke-on-accent" : "stroke-accent dark:stroke-on-accent"
+        }
       />
     </svg>
   );

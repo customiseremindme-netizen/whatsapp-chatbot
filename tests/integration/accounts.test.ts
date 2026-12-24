@@ -259,13 +259,12 @@ describe.sequential("PostgreSQL tenant isolation and authentication", () => {
       where: { id: bob.user.id },
       data: { emailVerifiedAt: new Date() },
     });
-    expect(
-      (
-        await b.call("/tenants/invitations/accept", "POST", {
-          token: invitedToken,
-        })
-      ).status,
-    ).toBe(201);
+    // The answer names the business, so the page can open it at once.
+    const accepted = await b.call("/tenants/invitations/accept", "POST", {
+      token: invitedToken,
+    });
+    expect(accepted.status).toBe(201);
+    expect(await accepted.json()).toEqual({ tenantId: alice.tenant.id });
     expect(
       (await b.call("/tenants/switch", "POST", { tenantId: alice.tenant.id }))
         .status,

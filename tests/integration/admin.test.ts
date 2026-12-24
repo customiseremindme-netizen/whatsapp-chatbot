@@ -69,6 +69,7 @@ afterAll(async () => {
     const data = {
       brandName: original.brandName,
       primaryColor: original.primaryColor,
+      accentColor: original.accentColor,
       supportEmail: original.supportEmail,
     };
     await db.platformConfiguration.upsert({

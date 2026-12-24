@@ -66,3 +66,40 @@ test("create a contact, receive a customer message, reply, take over and leave a
     page.getByRole("button", { name: "Take over", exact: true }),
   ).toBeVisible();
 });
+
+test("on a phone the list and the chat take turns, and the contact page leads to the chat", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await signIn(page, "owner@lotus.example");
+  await page.waitForURL("**/dashboard", { timeout: 20000 });
+  await page.goto("/dashboard/inbox");
+  const customer = page.getByRole("button", { name: /^Sample Customer/ });
+  await customer.tap();
+  const chat = page.getByRole("region", { name: "Chat with Sample Customer" });
+  await expect(chat).toBeVisible();
+  await expect(customer).toBeHidden();
+  await page.getByRole("button", { name: "Customer details" }).tap();
+  await expect(page.getByLabel("Internal note")).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).tap();
+  await page.getByRole("button", { name: "Back to all chats" }).tap();
+  await expect(chat).toBeHidden();
+  await expect(customer).toBeVisible();
+  await page.goto("/dashboard/contacts");
+  await page.getByLabel("Search contacts").fill("Sample Customer");
+  await page
+    .getByRole("row", { name: /Sample Customer/ })
+    .getByRole("link", { name: "Open chat" })
+    .tap();
+  await expect(chat).toBeVisible();
+  // Nothing sticks out at the side.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await context.close();
+});
