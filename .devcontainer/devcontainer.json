@@ -1,0 +1,17 @@
+// The free trial: GitHub reads this file when someone opens the project in a codespace.
+{
+  "name": "Try the chatbot website",
+  // No image on purpose. GitHub's standard one has Docker, opens quickly and costs no storage.
+  // The start page answers before the editor appears, so its tab never opens on an error.
+  "postStartCommand": "bash .devcontainer/start.sh page",
+  "waitFor": "postStartCommand",
+  "postAttachCommand": { "website": "bash .devcontainer/start.sh" },
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "Your chatbot website", "onAutoForward": "openBrowser" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "vscode": { "settings": { "workbench.startupEditor": "none" } }
+  }
+}

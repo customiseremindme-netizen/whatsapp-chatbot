@@ -1,0 +1,56 @@
+{
+	admin off
+	auto_https off
+}
+:8080 {
+	encode zstd gzip
+	# GitHub passes requests on to localhost and can change this header on the way. The website
+	# accepts its own address only, so the changed forms are put right here.
+	@forwarded {
+		header Origin http://localhost:8080
+		header Origin https://localhost:8080
+	}
+	request_header @forwarded Origin {$TRIAL_ADDRESS}
+
+	# The first visit begins on the start page. Later "/" is the home page.
+	@first {
+		path /
+		not header Cookie *trial=1*
+	}
+	redir @first /start/
+	redir /start /start/
+	handle /start/status.json {
+		root * /srv/state
+		rewrite * /status.json
+		header Cache-Control no-store
+		file_server
+	}
+	handle /start/* {
+		root * /srv
+		header Cache-Control no-cache
+		file_server
+	}
+	redir /emails /emails/
+	handle /emails/* {
+		reverse_proxy emails:8025 {
+			header_up Host {$TRIAL_HOST}
+		}
+	}
+	@api path /api/* /socket.io/*
+	handle @api {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+	# While the website is starting, every page shows the progress and comes back by itself.
+	handle_errors 502 503 504 {
+		@page not path /api/* /socket.io/*
+		handle @page {
+			root * /srv
+			rewrite * /start/index.html
+			header Cache-Control no-store
+			file_server
+		}
+	}
+}

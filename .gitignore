@@ -14,3 +14,6 @@ playwright-report
 
 # Created on the server by install.sh
 backups
+
+# Made by .devcontainer/start.sh: progress and the key of the free trial
+.devcontainer/state

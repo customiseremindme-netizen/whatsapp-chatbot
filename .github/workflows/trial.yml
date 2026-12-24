@@ -1,0 +1,50 @@
+name: Free trial check
+# Starts the free trial the way a codespace does and presses its first buttons,
+# so its link in docs/OWNER_GUIDE.md keeps working.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".devcontainer/**"
+      - "infrastructure/docker/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/trial.yml"
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CODESPACE_NAME: check
+      GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: app.github.dev
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start it, as for a first visitor
+        run: time bash .devcontainer/start.sh
+      - name: Start it again, as after a sleep
+        run: time bash .devcontainer/start.sh
+      - name: Press the first buttons
+        run: |
+          site=http://localhost:8080
+          sign_in() { # sign_in ORIGIN EMAIL
+            curl -s -o /dev/null -w '%{http_code}' -c cookies -H "Origin: $1" -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$2\",\"password\":\"LocalPortalFlow!2026\"}" $site/api/v1/auth/login
+          }
+          expect() { [ "$2" = "$3" ] && echo "ok: $1" || { echo "$1: expected $2, got $3"; exit 1; }; }
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          expect "first visit goes to the start page" 302 "$(code $site/)"
+          expect "start page" 200 "$(code $site/start/)"
+          expect "home page" 200 "$(code -H 'Cookie: trial=1' $site/)"
+          expect "mailbox" 200 "$(code $site/emails/)"
+          expect "another website cannot sign in" 403 "$(sign_in https://elsewhere.example admin@portalflow.example)"
+          expect "owner signs in from GitHub's address" 200 "$(sign_in https://check-8080.app.github.dev admin@portalflow.example)"
+          expect "owner signs in as GitHub passes it on" 200 "$(sign_in $site admin@portalflow.example)"
+          expect "four sample clients and the owner" 5 "$(curl -s -b cookies $site/api/v1/admin/tenants | jq .total)"
+          expect "client signs in" 200 "$(sign_in $site owner@lotus.example)"
+          expect "sample chats" 7 "$(curl -s -b cookies $site/api/v1/conversations | jq .total)"
+      - name: What the programs said
+        if: failure()
+        run: docker compose -f .devcontainer/compose.yml logs --tail 60
+        env:
+          { TRIAL_ADDRESS: x, TRIAL_HTTPS: "true", TRIAL_HOST: x, TRIAL_KEY: x }

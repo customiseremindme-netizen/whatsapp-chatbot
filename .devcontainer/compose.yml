@@ -1,0 +1,126 @@
+# The free trial: the whole website with sample clients, pretend payments and pretend WhatsApp.
+# start.sh starts it. Never use it for real clients: the sample passwords are public.
+name: portalflow-trial
+x-program: &program
+  image: portalflow:trial
+  restart: unless-stopped
+  environment: &environment
+    NODE_ENV: development
+    DATABASE_URL: postgresql://portalflow:trial@postgres:5432/portalflow
+    REDIS_URL: redis://redis:6379
+    WEB_ORIGIN: ${TRIAL_ADDRESS:?Run start.sh}
+    COOKIE_SECURE: ${TRIAL_HTTPS:?Run start.sh}
+    TRUST_PROXY: "1"
+    ENCRYPTION_KEY: ${TRIAL_KEY:?Run start.sh}
+    SEED_PASSWORD: LocalPortalFlow!2026
+    SMTP_HOST: emails
+    SMTP_PORT: "1025"
+    SMTP_FROM: PortalFlow <hello@portalflow.example>
+services:
+  # Starts first and shows the start page while everything else is prepared.
+  door:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    labels: { rules: "${TRIAL_RULES:-}" }
+    environment:
+      TRIAL_ADDRESS: ${TRIAL_ADDRESS}
+      TRIAL_HOST: ${TRIAL_HOST:?Run start.sh}
+    ports: ["8080:8080"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./start:/srv/start:ro
+      - ./state/page:/srv/state:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/start/"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: portalflow
+      POSTGRES_PASSWORD: trial
+      POSTGRES_DB: portalflow
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portalflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  # Keeps every email that the website sends. Nothing leaves the trial.
+  emails:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    environment: { MP_WEBROOT: /emails }
+  prepare:
+    <<: *program
+    build:
+      context: ..
+      dockerfile: infrastructure/docker/Dockerfile
+      args: { NEXT_PUBLIC_API_ORIGIN: "${TRIAL_ADDRESS}" }
+      labels: { version: "${TRIAL_VERSION:-}" }
+    command:
+      [
+        "sh",
+        "-c",
+        "pnpm --filter @portalflow/database migrate && pnpm --filter @portalflow/database seed",
+      ]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+  api:
+    <<: *program
+    command: ["node", "apps/api/dist/main.js"]
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  worker:
+    <<: *program
+    command: ["node", "apps/worker/dist/main.js"]
+    depends_on:
+      api: { condition: service_healthy }
+  web:
+    <<: *program
+    command: ["pnpm", "--filter", "@portalflow/web", "start"]
+    environment:
+      NODE_ENV: production
+      API_URL: http://api:4000
+      WEB_ORIGIN: ${TRIAL_ADDRESS}
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/login').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  postgres-data:
+  redis-data:
