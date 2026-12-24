@@ -640,13 +640,16 @@ export class Accounts {
             ? { emailVerifiedAt: new Date() }
             : { passwordHash: passwordValue },
       });
-      // The link was opened from the inbox, which proves the address as well.
-      if (purpose === "RESET_PASSWORD")
-        await tx.user.updateMany({
-          where: { id: record.userId, emailVerifiedAt: null },
-          data: { emailVerifiedAt: new Date() },
-        });
       if (purpose === "RESET_PASSWORD") {
+        // The link was opened from the inbox, which proves the address as well. Two-step
+        // sign-in from before that may belong to a stranger who signed up with this address.
+        if (!user.emailVerifiedAt) {
+          await tx.user.update({
+            where: { id: user.id },
+            data: { emailVerifiedAt: new Date() },
+          });
+          if (user.twoStepEnabledAt) await this.clearTwoStep(tx, user);
+        }
         await tx.session.updateMany({
           where: { userId: record.userId, revokedAt: null },
           data: { revokedAt: new Date() },

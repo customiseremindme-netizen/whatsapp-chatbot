@@ -28,6 +28,10 @@ async function turnOn(client: Client) {
 }
 beforeAll(async () => {
   await owner.register();
+  await db.user.update({
+    where: { id: owner.userId },
+    data: { emailVerifiedAt: new Date() },
+  });
 });
 afterAll(() => cleanup(db));
 describe.sequential("two-step sign-in", () => {

@@ -29,13 +29,6 @@ export function proxy(request: NextRequest) {
   return response;
 }
 export const config = {
-  matcher: [
-    {
-      source: "/((?!api/|_next/static|_next/image).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
-    },
-  ],
+  // Also for pages that the browser loads in advance: those are shown later without asking again.
+  matcher: "/((?!api/|_next/static|_next/image).*)",
 };

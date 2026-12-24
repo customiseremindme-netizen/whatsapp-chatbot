@@ -20,6 +20,7 @@ ARG NEXT_PUBLIC_API_ORIGIN=http://localhost:4000
 ENV NEXT_PUBLIC_API_ORIGIN=$NEXT_PUBLIC_API_ORIGIN
 RUN pnpm --filter @portalflow/database generate && pnpm build
 FROM node:24-bookworm AS runtime
+LABEL app=portalflow
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1 TURBO_TELEMETRY_DISABLED=1

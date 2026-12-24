@@ -133,8 +133,10 @@ export async function createApp() {
   });
   const limits = app.get(Limits);
   app.use(async (req: Request, res: Response, next: NextFunction) => {
+    // An address also works in capital letters, so its small letters decide which rules apply.
+    const path = req.path.toLowerCase();
     // Meta and Razorpay send no Origin. Their requests are authenticated by signature.
-    const webhook = req.path.startsWith("/api/v1/webhooks/");
+    const webhook = path.startsWith("/api/v1/webhooks/");
     // Answers hold private data. No browser or proxy may keep a copy.
     res.setHeader("Cache-Control", "no-store");
     if (
@@ -147,12 +149,12 @@ export async function createApp() {
     }
     try {
       const auth =
-        req.path.startsWith("/api/v1/auth/") &&
+        path.startsWith("/api/v1/auth/") &&
         ![
           "/api/v1/auth/me",
           "/api/v1/auth/sessions",
           "/api/v1/auth/refresh",
-        ].includes(req.path);
+        ].includes(path);
       const [bucket, limit] = webhook
         ? ["webhook", 3000]
         : auth

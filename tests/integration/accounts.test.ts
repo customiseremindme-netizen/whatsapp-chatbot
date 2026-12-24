@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
+import { twoStepCode } from "../../packages/core/src/two-step";
 import { createDatabase } from "../../packages/database/src";
 const db = createDatabase();
 const base = process.env.TEST_API_URL ?? "http://localhost:4000/api/v1";
@@ -323,5 +324,33 @@ describe.sequential("PostgreSQL tenant isolation and authentication", () => {
         })
       ).status,
     ).toBe(201);
+  });
+  it("gives an address back to its owner when a stranger signed up with it first", async () => {
+    const stranger = new Client(),
+      { email } = await stranger.register("Not Theirs");
+    const setup = await stranger.call("/auth/two-step/start", "POST", {
+      password,
+    });
+    const code = twoStepCode(
+      (await setup.json()).secret,
+      Math.floor(Date.now() / 30000),
+    );
+    expect(
+      (await stranger.call("/auth/two-step/confirm", "POST", { code })).status,
+    ).toBe(201);
+    const rightful = new Client(),
+      chosen = { password: "TheRealOwner!2026" };
+    await rightful.call("/auth/forgot-password", "POST", { email });
+    const mail = await db.emailOutbox.findFirstOrThrow({
+      where: { recipient: email, subject: { startsWith: "Reset your" } },
+    });
+    await rightful.call("/auth/reset-password", "POST", {
+      token: mail.text.match(/token=([a-f0-9]{64})/)![1],
+      ...chosen,
+    });
+    expect(
+      (await rightful.call("/auth/login", "POST", { email, ...chosen })).status,
+    ).toBe(201);
+    expect((await stranger.call("/auth/me")).status).toBe(401);
   });
 });

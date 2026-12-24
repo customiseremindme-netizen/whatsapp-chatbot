@@ -96,6 +96,8 @@ say "Building the website. The first time takes several minutes."
 compose build ${BUILD_OPTIONS:-}
 say "Starting"
 compose up -d --wait --wait-timeout 300 || { compose ps; compose logs --tail 40; stop "the website did not start. Send the lines above to your developer"; }
+# Each update leaves the previous version behind, about 3 GB. Other programs are not touched.
+docker image prune --force --filter label=app=portalflow > /dev/null || true
 
 admins=$(compose exec -T postgres psql -U portalflow -d portalflow -tAc 'select count(*) from "User" where "platformAdmin"')
 if [ "$admins" = 0 ] || [ "$TASK" = password ]; then
@@ -126,4 +128,4 @@ if [ -d /etc/cron.d ]; then
   echo "A backup is saved every night in $PWD/backups"
 fi
 say "Your website is running: https://$DOMAIN"
-echo "Sign in, then open Platform admin. The checklist there shows what to do next."
+echo "Sign in, then open Super admin. The checklist there shows what to do next."

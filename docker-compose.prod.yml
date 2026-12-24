@@ -4,21 +4,33 @@ name: portalflow
 x-logging: &logging
   driver: json-file
   options: { max-size: 10m, max-file: "3" }
-x-application: &application
+# A program that is taken over cannot become administrator, change files or keep anything it adds.
+x-locked: &locked
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+x-program: &program
+  <<: *locked
   image: portalflow:production
   restart: unless-stopped
   logging: *logging
+  read_only: true
+  tmpfs: ["/tmp"]
+# Programs that work with the database and the saved keys.
+x-application: &application
+  <<: *program
   env_file: .env.production
   environment: &environment
     NODE_ENV: production
     DATABASE_URL: postgresql://portalflow:${POSTGRES_PASSWORD:?Run install.sh first}@postgres:5432/portalflow
     REDIS_URL: redis://redis:6379
-    API_URL: http://api:4000
     WEB_ORIGIN: https://${DOMAIN:?Run install.sh first}
     COOKIE_SECURE: "true"
     TRUST_PROXY: "1"
+  networks: [front, data]
 services:
   caddy:
+    <<: *locked
+    cap_add: [NET_BIND_SERVICE]
     image: caddy:2-alpine
     restart: unless-stopped
     logging: *logging
@@ -29,7 +41,11 @@ services:
       - ./infrastructure/server/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+    networks: [front]
   postgres:
+    <<: *locked
+    # It starts as administrator to prepare its folder, then becomes an ordinary user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     image: postgres:17-alpine
     restart: unless-stopped
     logging: *logging
@@ -38,12 +54,15 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: portalflow
     volumes: ["postgres-data:/var/lib/postgresql/data"]
+    networks: [data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U portalflow"]
       interval: 5s
       timeout: 3s
       retries: 20
   redis:
+    <<: *locked
+    user: redis
     image: redis:7-alpine
     restart: unless-stopped
     logging: *logging
@@ -56,6 +75,7 @@ services:
         "noeviction",
       ]
     volumes: ["redis-data:/data"]
+    networks: [data]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -70,6 +90,7 @@ services:
         NEXT_PUBLIC_API_ORIGIN: https://${DOMAIN}
     command: ["pnpm", "--filter", "@portalflow/database", "migrate"]
     restart: "no"
+    networks: [data]
     depends_on:
       postgres: { condition: service_healthy }
   api:
@@ -95,8 +116,14 @@ services:
     depends_on:
       api: { condition: service_healthy }
   web:
-    <<: *application
+    # The public website asks the API for everything, so it gets no passwords and no keys.
+    <<: *program
     command: ["pnpm", "--filter", "@portalflow/web", "start"]
+    environment:
+      NODE_ENV: production
+      API_URL: http://api:4000
+      WEB_ORIGIN: https://${DOMAIN}
+    networks: [front]
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
@@ -110,6 +137,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
+networks:
+  front:
+  # No way in or out for the database, except through the API and the worker.
+  data:
+    internal: true
 volumes:
   postgres-data:
   redis-data:

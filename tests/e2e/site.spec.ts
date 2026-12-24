@@ -53,6 +53,17 @@ test("a visitor picks a paid plan, signs up and lands one step before the paymen
     page.getByRole("heading", { name: "STARTER", exact: true, level: 2 }),
   ).toBeVisible();
 });
+test("the browser runs only scripts from this website, also on a page it loads in advance", async ({
+  request,
+}) => {
+  for (const purpose of ["navigate", "prefetch"]) {
+    const page = await request.get("/", { headers: { Purpose: purpose } }),
+      policy = page.headers()["content-security-policy"] ?? "",
+      nonce = policy.match(/script-src 'self' 'nonce-([^']+)'/)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(await page.text()).toContain(`nonce="${nonce}"`);
+  }
+});
 test("sign-up explains mistakes next to the field and keeps what was typed", async ({
   page,
 }) => {

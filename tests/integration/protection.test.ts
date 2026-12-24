@@ -109,4 +109,13 @@ describe.sequential("account protection", () => {
       await owner.refused(400, "/contacts", "POST", { name: "A", phone: "12" }),
     ).toContain("Phone: Use E.164 format");
   });
+  // Last, because it uses up the sign-in requests of this minute.
+  it("counts sign-in requests even when the address is in capital letters", async () => {
+    const visitor = new Client();
+    const answers = await Promise.all(
+      Array.from({ length: 62 }, () => visitor.call("/AUTH/anything")),
+    );
+    // Thirty a minute, and a new minute may begin halfway.
+    expect(answers.filter((r) => r.status === 429).length).toBeGreaterThan(1);
+  });
 });
