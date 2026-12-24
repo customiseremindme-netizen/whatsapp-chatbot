@@ -1,68 +1,413 @@
 @import "tailwindcss";
 @source "../../../../packages/ui/src";
 @custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Every colour comes from two: the brand colour and the accent colour, which the super admin
+ * chooses under Configuration. lib/colour.ts adds readable text colours for both.
+ */
 :root {
   color-scheme: light;
+  --link: var(--link-light);
+  --page: color-mix(in oklab, var(--brand) 4%, white);
+  --surface: white;
+  --sunken: color-mix(in oklab, var(--brand) 8%, white);
+  --tint: color-mix(in oklab, var(--brand) 10%, white);
+  --line: color-mix(in oklab, var(--brand) 19%, white);
+  --ink: color-mix(in oklab, var(--brand) 22%, #14151c);
+  --muted: color-mix(in oklab, var(--brand) 18%, #5c5f6e);
+  --good: #17704a;
+  --good-soft: #dff3e8;
+  --warn: #7a4a00;
+  --warn-soft: #fdf0d3;
+  --bad: #b3261e;
+  --bad-soft: #fdeae8;
+  --side: var(--brand);
+  --on-side: var(--on-brand);
 }
 .dark {
   color-scheme: dark;
-}
-body {
-  font-family: Arial, Helvetica, sans-serif;
-  background: #f8fafc;
-  color: #0f172a;
-}
-.dark body {
-  background: #020617;
-  color: #e2e8f0;
-}
-button,
-a,
-input,
-select {
-  -webkit-tap-highlight-color: transparent;
-}
-button,
-select {
-  cursor: pointer;
-}
-.input {
-  width: 100%;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
-  padding: 0.65rem 0.8rem;
-  background: transparent;
-  font-size: 0.875rem;
-  font-weight: 400;
-  outline: none;
-}
-.input:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px #2563eb20;
-}
-.dark .input {
-  border-color: #475569;
-}
-/* In the base layer, so a class on one label can still change it. */
-@layer base {
-  label {
-    display: block;
-    font-size: 0.875rem;
-    font-weight: 600;
-    margin-bottom: 0.4rem;
-  }
-}
-label > .input,
-label > span > .input {
-  margin-top: 0.4rem;
-}
-a,
-button,
-input,
-select {
-  touch-action: manipulation;
+  --link: var(--link-dark);
+  --page: color-mix(in oklab, var(--brand) 16%, #0c0d13);
+  --surface: color-mix(in oklab, var(--brand) 20%, #14161f);
+  --sunken: color-mix(in oklab, var(--brand) 26%, #1c1f2b);
+  --tint: color-mix(in oklab, var(--brand) 36%, #191c28);
+  --line: color-mix(in oklab, var(--brand) 26%, #31364a);
+  --ink: color-mix(in oklab, var(--brand) 6%, #eceef6);
+  --muted: color-mix(in oklab, var(--brand) 12%, #aab0c4);
+  --good: #7fd6a8;
+  --good-soft: #12382a;
+  --warn: #f3c873;
+  --warn-soft: #3d2f10;
+  --bad: #ff9d94;
+  --bad-soft: #46201d;
+  --side: color-mix(in oklab, var(--brand) 42%, #0c0d13);
+  --on-side: #eef0f8;
 }
 
 @theme inline {
-  --color-blue-600: var(--brand-primary, #2563eb);
+  --font-sans: var(--font-text), var(--font-rupee), system-ui, sans-serif;
+  --font-display: var(--font-title), var(--font-rupee), system-ui, sans-serif;
+  --color-brand: var(--brand);
+  --color-brand-strong: color-mix(in oklab, var(--brand) 86%, black);
+  --color-on-brand: var(--on-brand);
+  --color-side: var(--side);
+  --color-on-side: var(--on-side);
+  --color-accent: var(--accent);
+  --color-accent-strong: color-mix(in oklab, var(--accent) 88%, black);
+  --color-on-accent: var(--on-accent);
+  --color-accent-on-brand: var(--accent-on-brand);
+  --color-accent-on-ink: var(--accent-on-ink);
+  --color-link: var(--link);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-tint: var(--tint);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
+    /* Lets closed answers open to their own height where the browser can do that. */
+    interpolate-size: allow-keywords;
+  }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  label {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  a,
+  button,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+  .on-brand :focus-visible {
+    outline-color: var(--accent-on-brand);
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  progress,
+  meter {
+    accent-color: var(--brand);
+  }
+}
+
+@layer components {
+  .input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--surface);
+    color: var(--ink);
+    /* Below 16 px, iPhones zoom into the page when a field is tapped. */
+    font-size: 1rem;
+    font-weight: 400;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  @media (min-width: 40rem) {
+    .input {
+      font-size: 0.875rem;
+    }
+  }
+  .input::placeholder {
+    color: color-mix(in oklab, var(--muted) 70%, transparent);
+  }
+  .input:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--link) 45%, var(--line));
+  }
+  .input:focus {
+    border-color: var(--link);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--link) 18%, transparent);
+    outline: none;
+  }
+  .input[aria-invalid="true"] {
+    border-color: var(--bad);
+  }
+  .input:disabled,
+  .input:read-only:not(select) {
+    background: var(--sunken);
+  }
+  .input:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+  .select {
+    cursor: pointer;
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
+    background-position:
+      right 1.05rem center,
+      right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 0.33rem 0.33rem;
+  }
+  .select option {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .dialog {
+    width: calc(100% - 2rem);
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 1.25rem;
+    background: var(--surface);
+    color: var(--ink);
+    animation: enter 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .dialog::backdrop {
+    background: color-mix(in oklab, var(--brand) 30%, rgb(0 0 0 / 0.55));
+    animation: fade 0.2s ease-out;
+  }
+  /* On a phone, a window rises from the bottom, close to the thumb. */
+  @media (max-width: 39.99rem) {
+    .dialog {
+      width: 100%;
+      max-width: 100%;
+      margin-bottom: 0;
+      border-radius: 1.25rem 1.25rem 0 0;
+      padding-bottom: env(safe-area-inset-bottom);
+      animation-name: rise;
+    }
+  }
+  .drawer {
+    width: min(18.5rem, 86vw);
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    background: var(--side);
+    color: var(--on-side);
+    animation: slide 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .drawer::backdrop {
+    background: rgb(0 0 0 / 0.5);
+    animation: fade 0.2s ease-out;
+  }
+}
+
+@utility enter {
+  animation: enter 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@utility scrollbar-none {
+  scrollbar-width: none;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The enquiry slip on the home page: a paper note, torn off along its holes. */
+@layer components {
+  .slip {
+    --paper: color-mix(in oklab, var(--accent) 22%, white);
+    background: var(--paper);
+    color: #14151c;
+    mask: radial-gradient(
+        circle at 0.5rem 0,
+        transparent 0.22rem,
+        black 0.25rem
+      )
+      0 0 / 1rem 100%;
+  }
+  .written {
+    animation: write 0.45s ease-out both;
+  }
+  .stamp {
+    transform: rotate(-3deg);
+    color: color-mix(in oklab, var(--brand) 80%, black);
+    animation: stamp 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+}
+@keyframes write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-8deg) scale(1.5);
+  }
+}
+@layer components {
+  .slider {
+    width: 100%;
+    height: 2.75rem;
+    cursor: pointer;
+    appearance: none;
+    background: transparent;
+  }
+  .slider::-webkit-slider-runnable-track {
+    height: 0.5rem;
+    border-radius: 1rem;
+    background: linear-gradient(
+      to right,
+      var(--link) var(--filled),
+      var(--line) var(--filled)
+    );
+  }
+  .slider::-moz-range-track {
+    height: 0.5rem;
+    border-radius: 1rem;
+    background: linear-gradient(
+      to right,
+      var(--link) var(--filled),
+      var(--line) var(--filled)
+    );
+  }
+  .slider::-webkit-slider-thumb {
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-top: -0.625rem;
+    appearance: none;
+    border: 0.3rem solid var(--link);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.2);
+    transition: transform 0.15s;
+  }
+  .slider::-moz-range-thumb {
+    width: 1.15rem;
+    height: 1.15rem;
+    border: 0.3rem solid var(--link);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.2);
+  }
+  .slider:active::-webkit-slider-thumb {
+    transform: scale(1.12);
+  }
+  /* Answers glide open where the browser supports it, and simply open elsewhere. */
+  .answer::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 0.25s ease,
+      content-visibility 0.25s allow-discrete;
+  }
+  .answer[open]::details-content {
+    height: auto;
+  }
+}
+
+/* The chatbot drawing. Its own style sheet reads these. */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-dots-color: var(--line);
+  --xy-edge-stroke: color-mix(in oklab, var(--link) 45%, var(--line));
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--link);
+  --xy-connectionline-stroke: var(--link);
+  --xy-connectionline-stroke-width: 2;
+  --xy-handle-background-color: var(--link);
+  --xy-handle-border-color: var(--surface);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--sunken);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-attribution-background-color: transparent;
+}
+.react-flow .react-flow__handle {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-width: 2px;
+}
+.react-flow .react-flow__handle::before {
+  position: absolute;
+  inset: -0.6rem;
+  content: "";
+}
+.react-flow .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.react-flow .react-flow__controls-button {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.react-flow .react-flow__controls-button svg {
+  max-width: 1rem;
+  max-height: 1rem;
+}
+.react-flow .react-flow__controls-button:last-child {
+  border-bottom: 0;
+}
+.react-flow__attribution a {
+  color: var(--muted);
 }

@@ -28,6 +28,7 @@ export * from "./provider";
 export * from "./secrets";
 export * from "./settings";
 export * from "./status";
+export * from "./two-step";
 export * from "./whatsapp-webhook";
 export { executeInbound, processScheduledExecutions } from "./engine";
 export function withinServiceWindow(

@@ -2,8 +2,9 @@ import { argon2id, hash } from "argon2";
 import { emailSchema, passwordSchema } from "../../shared/src";
 import { createDatabase } from "../src";
 /**
- * Creates the first super admin. Run it again with the same email to set a new password,
- * for example when it was forgotten. Only someone who controls the server can run it.
+ * Creates the first super admin. Run it again with the same email to set a new password and
+ * turn two-step sign-in off, for example when the password was forgotten or the phone was
+ * lost. Only someone who controls the server can run it.
  */
 class RefusedError extends Error {}
 const db = createDatabase();
@@ -28,7 +29,14 @@ async function main() {
     const user = existing
       ? await tx.user.update({
           where: { email },
-          data: { ...access, passwordHash },
+          data: {
+            ...access,
+            passwordHash,
+            twoStepSecret: null,
+            twoStepEnabledAt: null,
+            twoStepUsedStep: null,
+            recoveryCodes: [],
+          },
         })
       : await tx.user.create({
           data: {

@@ -27,10 +27,14 @@ export type PlanRecord = PlanValues & {
   currency: string;
   revision: number;
 };
+const colourSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Use a colour such as #293E95");
 export const configurationSchema = z
   .object({
     brandName: z.string().trim().min(1).max(60),
-    primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    primaryColor: colourSchema,
+    accentColor: colourSchema,
     supportEmail: z.string().trim().email().max(254),
   })
   .strict();
@@ -39,7 +43,8 @@ export type PlatformConfiguration = z.infer<typeof configurationSchema> & {
 };
 export const defaultConfiguration: PlatformConfiguration = {
   brandName: "PortalFlow",
-  primaryColor: "#2563EB",
+  primaryColor: "#293E95",
+  accentColor: "#ACDA21",
   supportEmail: "support@example.com",
   revision: 0,
 };

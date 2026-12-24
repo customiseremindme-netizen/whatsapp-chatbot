@@ -33,6 +33,7 @@ import {
   assignmentSchema,
 } from "@portalflow/shared";
 import type { Prisma } from "@portalflow/database";
+import { Accounts } from "./accounts";
 import { Database } from "./database";
 import { AuthRequest, Public } from "./auth";
 import { parse } from "./controllers";
@@ -54,6 +55,7 @@ export class ConfigurationController {
         select: {
           brandName: true,
           primaryColor: true,
+          accentColor: true,
           supportEmail: true,
           revision: true,
         },
@@ -66,7 +68,10 @@ export class ConfigurationController {
 @UseGuards(PlatformAdminGuard)
 @Controller("admin")
 export class AdminController {
-  constructor(@Inject(Database) private readonly database: Database) {}
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(Accounts) private readonly accounts: Accounts,
+  ) {}
   @Get("overview") async overview() {
     const db = this.database.db;
     const [
@@ -301,6 +306,7 @@ export class AdminController {
           email: true,
           emailVerifiedAt: true,
           platformAdmin: true,
+          twoStepEnabledAt: true,
           createdAt: true,
         },
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
@@ -310,6 +316,37 @@ export class AdminController {
       db.user.count({ where }),
     ]);
     return { items, total, page: input.page, limit: input.limit };
+  }
+  /** For a client who lost both the phone and the recovery codes. */
+  @Post("users/:id/two-step-off") async twoStepOff(
+    @Req() req: AuthRequest,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    parse(z.string().uuid(), id);
+    const { reason } = parse(
+      z.object({ reason: z.string().trim().min(3).max(500) }).strict(),
+      body,
+    );
+    return this.database.db.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({ where: { id } });
+      if (!user?.twoStepEnabledAt) throw new NotFoundException();
+      // Another super admin's protection can be removed only on the server itself.
+      if (user.platformAdmin)
+        throw new ForbiddenException(
+          "This is a super admin. Set a new password on the server instead, see the owner guide.",
+        );
+      await this.accounts.clearTwoStep(tx, user);
+      await tx.platformAuditLog.create({
+        data: {
+          actorId: req.auth.userId,
+          action: "user.two_step_off",
+          resourceId: id,
+          details: { reason },
+        },
+      });
+      return { ok: true };
+    });
   }
   /** New businesses start on exactly one free plan. */
   private async clearDefault(tx: Prisma.TransactionClient, except?: string) {

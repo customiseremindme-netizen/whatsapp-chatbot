@@ -6,6 +6,7 @@ import { createDatabase } from "../../packages/database/src";
 import {
   Flow,
   InteractiveReply,
+  choiceHint,
   flowTemplates,
   makeNode,
   quotationFlow,
@@ -246,7 +247,7 @@ describe.sequential("persistent automation through API and real worker", () => {
         db.message.count({
           where: {
             conversationId,
-            text: "Please enter a valid non-negative number.",
+            text: "Please send a number, for example 50.",
           },
         }),
       (n) => n === 1,
@@ -493,7 +494,7 @@ describe.sequential("persistent automation through API and real worker", () => {
           db.message.count({
             where: {
               conversationId: prompt!.conversationId,
-              text: "Please select an option from the latest menu.",
+              text: choiceHint,
             },
           }),
         (n) => n === 1,
@@ -507,7 +508,7 @@ describe.sequential("persistent automation through API and real worker", () => {
           }),
         (e) => e.currentNode === "name",
       );
-      expect(execution.variables).toMatchObject({ route: "quote" });
+      expect(execution.variables).toMatchObject({ route: "Quotation" });
       const replay = await a.call(`/bots/${id}/simulate`, "POST", {
         externalId,
         phone,
@@ -557,7 +558,7 @@ describe.sequential("persistent automation through API and real worker", () => {
             where: { executionId: execution.id },
           })
         ).values,
-      ).toMatchObject({ route: "quote", name: "Meera" });
+      ).toMatchObject({ route: "Quotation", name: "Meera" });
       // A different conversation cannot reuse the first conversation's prompt ID.
       const otherPhone = kind === "buttons" ? "+15555550303" : "+15555550304";
       await incoming("Hello", otherPhone, id);
@@ -581,7 +582,7 @@ describe.sequential("persistent automation through API and real worker", () => {
           db.message.count({
             where: {
               conversationId: otherPrompt!.conversationId,
-              text: "Please select an option from the latest menu.",
+              text: choiceHint,
             },
           }),
         (n) => n === 1,

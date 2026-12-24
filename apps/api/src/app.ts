@@ -29,12 +29,12 @@ import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import { json, Response, Request, NextFunction } from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
-import Redis from "ioredis";
 import { Database } from "./database";
 import { Accounts } from "./accounts";
 import { AuthGuard, Public } from "./auth";
 import { AuthController, TenantController } from "./controllers";
 import { config } from "./config";
+import { Limits } from "./limits";
 import {
   ContactsController,
   ConversationsController,
@@ -105,6 +105,7 @@ class Health {
   providers: [
     PlatformAdminGuard,
     Database,
+    Limits,
     Accounts,
     Connections,
     InboxGateway,
@@ -130,17 +131,12 @@ export async function createApp() {
     methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "X-CSRF-Token"],
   });
-  const redis = new Redis(config.REDIS_URL, {
-    maxRetriesPerRequest: 1,
-    lazyConnect: true,
-  });
-  redis.on("error", () =>
-    console.error(JSON.stringify({ event: "redis.unavailable" })),
-  );
-  await redis.connect();
+  const limits = app.get(Limits);
   app.use(async (req: Request, res: Response, next: NextFunction) => {
     // Meta and Razorpay send no Origin. Their requests are authenticated by signature.
     const webhook = req.path.startsWith("/api/v1/webhooks/");
+    // Answers hold private data. No browser or proxy may keep a copy.
+    res.setHeader("Cache-Control", "no-store");
     if (
       !webhook &&
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
@@ -163,13 +159,10 @@ export async function createApp() {
           ? ["auth", 30]
           : // A whole office can share one address, with an open inbox on every desk.
             ["api", 1200];
-      const key = `limit:${bucket}:${req.ip}:${Math.floor(Date.now() / 60000)}`;
-      const count = (await redis.eval(
-        "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",
-        1,
-        key,
-      )) as number;
-      if (count > (limit as number)) {
+      if (
+        (await limits.perMinute(bucket as string, req.ip ?? "")) >
+        (limit as number)
+      ) {
         res.setHeader("Retry-After", "60");
         res
           .status(429)
@@ -205,10 +198,5 @@ export async function createApp() {
   // The developer reference is not for the public website.
   if (config.NODE_ENV !== "production")
     SwaggerModule.setup("api/docs", app, document);
-  const close = app.close.bind(app);
-  app.close = async () => {
-    redis.disconnect();
-    await close();
-  };
   return app;
 }

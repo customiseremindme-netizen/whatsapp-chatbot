@@ -1,24 +1,28 @@
 "use client";
+import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrandingStyles } from "../components/branding";
-import { useState, useEffect } from "react";
-export default function Providers({ children }: { children: React.ReactNode }) {
+import type { PlatformConfiguration } from "@portalflow/shared";
+import { ConfirmProvider, Toaster } from "@portalflow/ui";
+import { BrandingProvider } from "../components/branding";
+export default function Providers({
+  configuration,
+  children,
+}: {
+  configuration: PlatformConfiguration;
+  children: React.ReactNode;
+}) {
   const [client] = useState(
     () =>
       new QueryClient({
         defaultOptions: { queries: { retry: false, staleTime: 10000 } },
       }),
   );
-  useEffect(() => {
-    document.documentElement.classList.toggle(
-      "dark",
-      localStorage.getItem("theme") === "dark",
-    );
-  }, []);
   return (
     <QueryClientProvider client={client}>
-      <BrandingStyles />
-      {children}
+      <BrandingProvider saved={configuration}>
+        <ConfirmProvider>{children}</ConfirmProvider>
+        <Toaster />
+      </BrandingProvider>
     </QueryClientProvider>
   );
 }

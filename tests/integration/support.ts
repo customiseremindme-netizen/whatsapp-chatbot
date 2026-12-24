@@ -24,11 +24,15 @@ export class Client {
   tenantId = "";
   userId = "";
   email = "";
+  password = "ClientPassword!2026";
+  /** Which browser this person appears to use. */
+  agent = "";
   async call(path: string, method = "GET", data?: unknown) {
     const res = await fetch(base + path, {
       method,
       headers: {
         Origin: origin,
+        "User-Agent": this.agent,
         Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
         "Content-Type": "application/json",
         "X-CSRF-Token": this.cookies.get("pf_csrf") ?? "",
@@ -57,13 +61,14 @@ export class Client {
     expect(res.status, text).toBe(status);
     return text;
   }
-  async register(workspace = "Shop") {
+  async register(workspace = "Shop", template?: string) {
     this.email = `client-${randomUUID()}@example.com`;
     await this.ok("/auth/register", "POST", {
       email: this.email,
       name: "Shop Owner",
-      password: "ClientPassword!2026",
+      password: this.password,
       workspace,
+      template,
     });
     const me = await this.ok("/auth/me");
     this.tenantId = me.tenant.id;
@@ -72,6 +77,14 @@ export class Client {
     created.tenants.push(this.tenantId);
     return this;
   }
+}
+/** The same person on another device. */
+export function sameAccount(client: Client, agent = "") {
+  const other = new Client();
+  other.email = client.email;
+  other.password = client.password;
+  other.agent = agent;
+  return other;
 }
 export const track = (tenantId: string, userId: string) => {
   created.tenants.push(tenantId);

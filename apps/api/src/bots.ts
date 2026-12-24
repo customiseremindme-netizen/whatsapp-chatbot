@@ -20,11 +20,14 @@ import { z } from "zod";
 import {
   flowSchema,
   validateFlow,
+  findTemplate,
   quotationFlow,
   incomingSchema,
   replySchema,
   pageSchema,
+  leadStatuses,
 } from "@portalflow/shared";
+import type { Prisma } from "@portalflow/database";
 import { Database } from "./database";
 import { AuthRequest } from "./auth";
 import { parse } from "./controllers";
@@ -68,14 +71,20 @@ export class BotsController {
   }
   @Post() async create(@Req() req: AuthRequest, @Body() body: unknown) {
     this.write(req);
-    const { name } = parse(
-      z.object({ name: z.string().trim().min(2).max(100) }).strict(),
+    const { name, template } = parse(
+      z
+        .object({
+          name: z.string().trim().min(2).max(100),
+          template: z.string().max(40).optional(),
+        })
+        .strict(),
       body,
     );
+    const draft = findTemplate(template)?.flow ?? quotationFlow;
     return this.database.db.$transaction(async (tx) => {
       await assertCapacity(tx, req.auth.tenantId, "bots");
       return tx.botFlow.create({
-        data: { tenantId: req.auth.tenantId, name, draft: quotationFlow },
+        data: { tenantId: req.auth.tenantId, name, draft },
       });
     });
   }
@@ -276,9 +285,27 @@ export class BotsController {
 export class LeadsController {
   constructor(@Inject(Database) private readonly database: Database) {}
   @Get() async list(@Req() req: AuthRequest, @Query() query: unknown) {
-    const { page, limit } = parse(pageSchema, query);
-    const where = { tenantId: req.auth.tenantId, contact: { deletedAt: null } };
-    const [items, total] = await this.database.db.$transaction([
+    const { page, limit, search, status } = parse(
+      pageSchema.extend({ status: z.enum(leadStatuses).optional() }),
+      query,
+    );
+    const all = { tenantId: req.auth.tenantId, contact: { deletedAt: null } };
+    const where: Prisma.LeadWhereInput = {
+      ...all,
+      ...(status ? { status } : {}),
+      ...(search
+        ? {
+            contact: {
+              deletedAt: null,
+              OR: [
+                { name: { contains: search, mode: "insensitive" } },
+                { phone: { contains: search } },
+              ],
+            },
+          }
+        : {}),
+    };
+    const [items, total, stages] = await this.database.db.$transaction([
       this.database.db.lead.findMany({
         where,
         include: { contact: { select: { name: true, phone: true } } },
@@ -287,8 +314,20 @@ export class LeadsController {
         take: limit,
       }),
       this.database.db.lead.count({ where }),
+      this.database.db.lead.groupBy({
+        by: ["status"],
+        where: all,
+        orderBy: { status: "asc" },
+        _count: true,
+      }),
     ]);
-    return { items, total, page, limit };
+    return {
+      items,
+      total,
+      page,
+      limit,
+      stages: Object.fromEntries(stages.map((s) => [s.status, s._count])),
+    };
   }
   @Patch(":id") async update(
     @Req() req: AuthRequest,
@@ -297,19 +336,7 @@ export class LeadsController {
   ) {
     if (req.auth.role === "VIEWER") throw new ForbiddenException();
     const { status } = parse(
-      z
-        .object({
-          status: z.enum([
-            "NEW",
-            "CONTACTED",
-            "QUALIFIED",
-            "QUOTATION_SENT",
-            "FOLLOW_UP",
-            "WON",
-            "LOST",
-          ]),
-        })
-        .strict(),
+      z.object({ status: z.enum(leadStatuses) }).strict(),
       body,
     );
     const result = await this.database.db.lead.updateMany({

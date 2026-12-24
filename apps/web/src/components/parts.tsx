@@ -2,44 +2,8 @@
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
-import { Alert, Button, Input } from "@portalflow/ui";
+import { Alert, Button, Input, Status, toast } from "@portalflow/ui";
 import { count, message } from "../lib/format";
-/** Good and warning states always carry words as well as colour. */
-export function Status({
-  tone,
-  children,
-}: React.PropsWithChildren<{ tone: "good" | "warning" | "bad" | "plain" }>) {
-  const colours = {
-    good: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300",
-    warning:
-      "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-    bad: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
-    plain: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-  };
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${colours[tone]}`}
-    >
-      {children}
-    </span>
-  );
-}
-export function Notice({
-  tone = "info",
-  children,
-}: React.PropsWithChildren<{ tone?: "info" | "warning" }>) {
-  return (
-    <div
-      className={`rounded-xl border p-4 text-sm leading-relaxed ${
-        tone === "warning"
-          ? "border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
-          : "border-blue-200 bg-blue-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-      }`}
-    >
-      {children}
-    </div>
-  );
-}
 export function UsageBar({
   label,
   used,
@@ -57,15 +21,15 @@ export function UsageBar({
   const percent = limit ? Math.min(100, Math.round((used / limit) * 100)) : 100;
   const colour =
     critical && percent >= 100
-      ? "bg-red-600"
+      ? "bg-bad"
       : percent >= 80
-        ? "bg-amber-500"
-        : "bg-blue-600";
+        ? "bg-warn"
+        : "bg-link";
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="font-semibold">{label}</span>
-        <span className="text-slate-500">
+        <span className="tabular-nums text-muted">
           {count(used)} of {count(limit)}
         </span>
       </div>
@@ -75,14 +39,14 @@ export function UsageBar({
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+        className="mt-2 h-2 overflow-hidden rounded-full bg-sunken"
       >
         <div
-          className={`h-full rounded-full ${colour}`}
+          className={`h-full rounded-full transition-[width] duration-500 ${colour}`}
           style={{ width: `${percent}%` }}
         />
       </div>
-      {note && <p className="mt-1.5 text-xs text-slate-500">{note}</p>}
+      {note && <p className="mt-1.5 text-xs text-muted">{note}</p>}
     </div>
   );
 }
@@ -128,13 +92,13 @@ export function Step({
     <li className="flex gap-4">
       <span
         aria-hidden
-        className="grid h-8 w-8 shrink-0 place-content-center rounded-full bg-blue-600 text-sm font-semibold text-white"
+        className="grid size-8 shrink-0 place-content-center rounded-full bg-tint font-display text-sm font-extrabold text-link"
       >
         {number}
       </span>
       <div className="min-w-0 flex-1 pt-1">
-        <h3 className="font-semibold">{title}</h3>
-        <div className="mt-1.5 space-y-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+        <h3 className="font-bold">{title}</h3>
+        <div className="mt-1.5 space-y-2 text-sm leading-relaxed text-muted">
           {children}
         </div>
       </div>
@@ -150,24 +114,23 @@ export function Out({
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="font-medium text-blue-600 underline underline-offset-2"
+      className="font-semibold text-link underline underline-offset-2"
     >
       {children}
     </a>
   );
 }
-/** Runs one change at a time and tells the person plainly how it went. */
+/** Runs one change at a time. Success shows as a short message, a problem stays on the page. */
 export function useAction(...refresh: string[]) {
   const client = useQueryClient();
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState("");
+    [error, setError] = useState("");
   async function run(work: () => Promise<string | void>) {
     setBusy(true);
     setError("");
-    setNotice("");
     try {
-      setNotice((await work()) ?? "");
+      const done = await work();
+      if (done) toast(done);
       return true;
     } catch (e) {
       setError(message(e));
@@ -178,17 +141,7 @@ export function useAction(...refresh: string[]) {
         await client.invalidateQueries({ queryKey: [key] });
     }
   }
-  const feedback = (
-    <>
-      {error && <Alert>{error}</Alert>}
-      {notice && (
-        <p role="status" className="text-sm font-medium text-green-700">
-          {notice}
-        </p>
-      )}
-    </>
-  );
-  return { busy, run, feedback };
+  return { busy, run, problem: error && <Alert>{error}</Alert> };
 }
 export function Pager({
   page,

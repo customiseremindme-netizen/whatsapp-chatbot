@@ -11,7 +11,12 @@ import {
   validateFlow,
   condition,
   interpolate,
+  answerHints,
+  choiceHint,
   emailSchema,
+  expectedValue,
+  nextNode,
+  validAnswer,
   type InteractiveReply,
   type InteractiveMessage,
 } from "@portalflow/shared";
@@ -25,15 +30,6 @@ function jsonVariables(value: Prisma.JsonValue): Record<string, string> {
       )
         result[key] = item;
   return result;
-}
-function nextNode(flow: Flow, id: string, branch?: boolean) {
-  return flow.edges.find(
-    (e) =>
-      e.source === id &&
-      (branch === undefined
-        ? !e.sourceHandle
-        : e.sourceHandle === String(branch)),
-  )?.target;
 }
 export async function executeInbound(
   tx: Prisma.TransactionClient,
@@ -286,13 +282,10 @@ export async function executeInbound(
         },
       }));
     if (!option || !prompt) {
-      await send(
-        "Please select an option from the latest menu.",
-        `invalid:${event.id}`,
-      );
+      await send(choiceHint, `invalid:${event.id}`);
       return;
     }
-    variables[execution.waitingKey!] = option.id;
+    variables[execution.waitingKey!] = option.title;
     logs.push({
       nodeId: current,
       type: waiting.type,
@@ -316,17 +309,8 @@ export async function executeInbound(
       return;
     }
     const input = event.kind === "MEDIA" ? "" : event.text.trim();
-    const valid =
-      waiting.data.inputKind === "email"
-        ? emailSchema.safeParse(input).success
-        : waiting.data.inputKind === "number"
-          ? input !== "" && Number.isFinite(Number(input)) && Number(input) >= 0
-          : input.length > 0;
-    if (!valid) {
-      await send(
-        `Please enter a valid ${waiting.data.inputKind === "number" ? "non-negative number" : waiting.data.inputKind === "email" ? "email address" : "answer"}.`,
-        `invalid:${event.id}`,
-      );
+    if (!validAnswer(waiting.data.inputKind, input)) {
+      await send(answerHints[waiting.data.inputKind], `invalid:${event.id}`);
       return;
     }
     variables[execution.waitingKey] = input;
@@ -389,7 +373,7 @@ export async function executeInbound(
         const branch = condition(
           variables[node.data.variable],
           node.data.operator,
-          interpolate(node.data.value, variables),
+          expectedValue(flow, node.data, variables),
         );
         logs.push({ nodeId: node.id, branch });
         current = nextNode(flow, node.id, branch) ?? "";

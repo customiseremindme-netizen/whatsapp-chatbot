@@ -1,1115 +1,1037 @@
 "use client";
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import "@xyflow/react/dist/style.css";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  addEdge,
+  applyEdgeChanges,
+  applyNodeChanges,
+  Background,
+  ControlButton,
+  Controls,
   ReactFlow,
   ReactFlowProvider,
-  Background,
-  Controls,
-  MiniMap,
-  Handle,
-  Position,
-  applyNodeChanges,
-  applyEdgeChanges,
-  addEdge,
   useReactFlow,
-  type Node,
   type Edge,
-  type NodeProps,
-  type Connection,
-  type NodeChange,
   type EdgeChange,
+  type NodeChange,
 } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
 import {
-  Flow,
-  FlowNode,
-  NodeKind,
-  nodeKinds,
-  makeNode,
-  flowSchema,
-  flowTemplates,
-  validateFlow,
-  MessageRecord,
-  PageResult,
-} from "@portalflow/shared";
-import { Button, Input, Alert } from "@portalflow/ui";
-import {
-  Save,
-  Play,
-  Upload,
+  ArrowLeft,
+  ChevronRight,
   Download,
-  Undo2,
+  History,
+  LayoutTemplate,
+  Network,
+  Play,
+  Plus,
+  Power,
   Redo2,
-  Copy,
   Trash2,
-  Workflow,
+  Undo2,
+  Upload,
+  X,
 } from "lucide-react";
-import { api, post } from "../lib/api";
+import {
+  flowProblems,
+  flowSchema,
+  nodeKinds,
+  stepName,
+  stepNames,
+  type Flow,
+  type NodeKind,
+} from "@portalflow/shared";
+import {
+  Alert,
+  Button,
+  cn,
+  Dialog,
+  Loading,
+  Notice,
+  Status,
+  toast,
+  useConfirm,
+} from "@portalflow/ui";
+import { api, ApiError, post } from "../lib/api";
+import {
+  answerNames,
+  earlier,
+  edgeExit,
+  exitKey,
+  exits,
+  insertStep,
+  removeSteps,
+  tidy,
+  toFlow,
+  usualExit,
+  type CanvasNode,
+  type Exit,
+} from "../lib/flow-canvas";
+import { message, time } from "../lib/format";
+import { StepForm } from "./builder/step-form";
+import {
+  aboutStep,
+  CanvasContext,
+  Line,
+  palette,
+  StepCard,
+  StepIcon,
+} from "./builder/steps";
+import { Try } from "./builder/try";
+import { TemplatePicker } from "./template-picker";
 import { useIdentity } from "./workspace";
-type CanvasNode = Node<FlowNode["data"], NodeKind>;
-type Bot = {
+interface Bot {
   id: string;
   name: string;
   draft: Flow;
   revision: number;
   priority: number;
   publishedVersion: number | null;
-};
-type Execution = {
+}
+interface Version {
   id: string;
-  status: string;
-  conversationId: string;
-  currentNode: string;
-  steps: number;
-  wakeAt: string | null;
-  waitExpiresAt: string | null;
-  variables: Record<string, string>;
-  logs: Array<{
-    nodeId?: string;
-    type?: string;
-    state?: string;
-    branch?: boolean;
-    optionId?: string;
-  }>;
-  error: string | null;
-  contact: { phone: string; name: string };
-};
-const labels: Record<NodeKind, string> = {
-  start: "Start trigger",
-  text: "Send text",
-  ask: "Ask a question",
-  buttons: "Reply buttons",
-  list: "Interactive list",
-  delay: "Delay",
-  condition: "Condition",
-  set_variable: "Set variable",
-  apply_tag: "Apply tag",
-  remove_tag: "Remove tag",
-  create_lead: "Create lead",
-  handoff: "Human handoff",
-  end: "End flow",
-};
-function FlowCard({ data, type, selected }: NodeProps<CanvasNode>) {
+  number: number;
+  data: Flow;
+  createdAt: string;
+}
+const nodeTypes = Object.fromEntries(nodeKinds.map((kind) => [kind, StepCard])),
+  edgeTypes = { default: Line },
+  dragged = "application/portalflow-step";
+const same = (a: Flow, b: Flow) =>
+  JSON.stringify(flowSchema.parse(a)) === JSON.stringify(flowSchema.parse(b));
+export function FlowBuilder({ id }: { id: string }) {
+  const me = useIdentity();
+  // Always starts from what is saved now, and leaves the draft alone while someone edits it.
+  const bot = useQuery({
+    queryKey: ["bot", me.tenant.id, id],
+    queryFn: () => api<Bot>(`/bots/${id}`),
+    gcTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  if (bot.data)
+    return (
+      <ReactFlowProvider key={bot.dataUpdatedAt}>
+        <Editor bot={bot.data} onReload={() => void bot.refetch()} />
+      </ReactFlowProvider>
+    );
   return (
-    <div
-      className={`w-52 rounded-xl border-2 bg-white p-3 shadow-sm dark:bg-slate-900 ${selected ? "border-blue-500" : "border-slate-200 dark:border-slate-700"}`}
-    >
-      {type !== "start" && <Handle type="target" position={Position.Top} />}
-      <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-blue-600">
-        <Workflow size={13} />
-        {labels[type ?? "text"]}
-      </div>
-      <p className="text-sm font-semibold">{data.label}</p>
-      <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-        {data.text || data.variable || data.value}
-      </p>
-      {["buttons", "list"].includes(type ?? "") ? (
-        <div className="mt-3 space-y-2">
-          {(data.options ?? []).map((option) => (
-            <div key={option.id} className="relative pr-3 text-xs">
-              {option.title}
-              <Handle
-                type="source"
-                position={Position.Right}
-                id={`option:${option.id}`}
-                style={{ right: -20, top: "50%" }}
-              />
-            </div>
-          ))}
-        </div>
-      ) : type === "condition" ? (
-        <>
-          <span className="absolute -bottom-5 left-4 text-xs text-green-600">
-            true
-          </span>
-          <Handle
-            type="source"
-            position={Position.Bottom}
-            id="true"
-            style={{ left: "25%" }}
-          />
-          <span className="absolute -bottom-5 right-4 text-xs text-red-500">
-            false
-          </span>
-          <Handle
-            type="source"
-            position={Position.Bottom}
-            id="false"
-            style={{ left: "75%" }}
-          />
-        </>
+    <div className="p-5 sm:p-8">
+      {bot.error ? (
+        <Alert>
+          {bot.error.message}{" "}
+          <Link href="/dashboard/bots" className="font-bold underline">
+            See all chatbots
+          </Link>
+        </Alert>
       ) : (
-        !["end", "handoff"].includes(type ?? "") && (
-          <Handle type="source" position={Position.Bottom} />
-        )
+        <Loading label="Opening the chatbot" rows={5} />
       )}
     </div>
   );
 }
-const nodeTypes = Object.fromEntries(nodeKinds.map((kind) => [kind, FlowCard]));
-function toFlow(nodes: CanvasNode[], edges: Edge[]): Flow {
-  return {
-    schemaVersion: 1,
-    nodes: nodes.map((n) => ({
-      id: n.id,
-      type: n.type ?? "text",
-      position: n.position,
-      data: n.data,
-    })),
-    edges: edges.map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}),
-    })),
-  };
-}
-function sender() {
-  return `+1555${String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10000000).padStart(7, "0")}`;
-}
-export function FlowBuilder({ id }: { id: string }) {
-  return (
-    <ReactFlowProvider>
-      <Editor id={id} />
-    </ReactFlowProvider>
-  );
-}
-function Editor({ id }: { id: string }) {
+type View = "none" | "steps" | "step" | "test";
+function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
   const me = useIdentity(),
     client = useQueryClient(),
-    canvas = useReactFlow();
-  const editable = ["OWNER", "ADMIN", "MANAGER"].includes(me.role);
-  const bot = useQuery({
-    queryKey: ["bot", me.tenant.id, id],
-    queryFn: () => api<Bot>(`/bots/${id}`),
-  });
-  const [nodes, setNodes] = useState<CanvasNode[]>([]),
-    [edges, setEdges] = useState<Edge[]>([]),
-    [name, setName] = useState(""),
-    [selected, setSelected] = useState(""),
+    canvas = useReactFlow<CanvasNode>(),
+    router = useRouter(),
+    confirm = useConfirm();
+  const { id } = bot,
+    editable = ["OWNER", "ADMIN", "MANAGER"].includes(me.role);
+  const [first] = useState(() => flowSchema.parse(bot.draft));
+  const [nodes, setNodes] = useState<CanvasNode[]>(first.nodes),
+    [edges, setEdges] = useState<Edge[]>(first.edges),
+    [name, setName] = useState(bot.name),
     [dirty, setDirty] = useState(false),
     [saving, setSaving] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [published, setPublished] = useState<number | null>(null),
-    [template, setTemplate] = useState("Quotation Request Bot"),
-    [version, setVersion] = useState(""),
-    [simPhone, setSimPhone] = useState(""),
-    [input, setInput] = useState(""),
-    [testing, setTesting] = useState(false),
-    [showSim, setShowSim] = useState(false);
-  const revision = useRef(1),
-    initialized = useRef(false),
-    savingNow = useRef(false),
-    history = useRef<Flow[]>([]),
-    future = useRef<Flow[]>([]),
-    importInput = useRef<HTMLInputElement>(null);
+    [publishing, setPublishing] = useState(false),
+    [error, setError] = useState<unknown>(null),
+    [published, setPublished] = useState(bot.publishedVersion),
+    [past, setPast] = useState<Flow[]>([]),
+    [future, setFuture] = useState<Flow[]>([]),
+    [view, setView] = useState<View>("none"),
+    [chosen, setChosen] = useState<Exit | null>(null),
+    [fresh, setFresh] = useState(""),
+    [testing, setTesting] = useState(""),
+    [picking, setPicking] = useState(false);
+  const file = useRef<HTMLInputElement>(null),
+    panel = useRef<HTMLHeadingElement>(null),
+    lastMark = useRef({ tag: "", at: 0 }),
+    revision = useRef(bot.revision),
+    savingNow = useRef(false);
   const graph = useMemo(() => toFlow(nodes, edges), [nodes, edges]);
-  const snapshot = useRef({ graph, name });
-  snapshot.current = { graph, name };
+  const latest = useRef({ graph, name, dirty });
+  useEffect(() => {
+    latest.current = { graph, name, dirty };
+  });
   const versions = useQuery({
     queryKey: ["versions", id],
-    queryFn: () =>
-      api<Array<{ id: string; number: number; data: Flow; createdAt: string }>>(
-        `/bots/${id}/versions`,
-      ),
-    enabled: !!bot.data,
+    queryFn: () => api<Version[]>(`/bots/${id}/versions`),
   });
-  const executions = useQuery({
-    queryKey: ["executions", id],
-    queryFn: () => api<Execution[]>(`/bots/${id}/executions`),
-    enabled: !!bot.data && showSim,
-    refetchInterval: showSim ? 1500 : false,
+  const numbers = useQuery({
+    queryKey: ["connections", me.tenant.id],
+    queryFn: () => api<unknown[]>("/whatsapp/connections"),
+    enabled: editable,
   });
-  const execution = executions.data?.find((e) => e.contact.phone === simPhone);
-  const messages = useQuery({
-    queryKey: ["sim-messages", execution?.conversationId],
-    queryFn: () =>
-      api<PageResult<MessageRecord>>(
-        `/conversations/${execution!.conversationId}/messages?limit=100`,
-      ),
-    enabled: !!execution && showSim,
-    refetchInterval: showSim ? 1500 : false,
-  });
-  useEffect(() => {
-    if (bot.data && !initialized.current) {
-      initialized.current = true;
-      const draft = flowSchema.parse(bot.data.draft);
-      setNodes(draft.nodes);
-      setEdges(draft.edges);
-      setName(bot.data.name);
-      revision.current = bot.data.revision;
-      setPublished(bot.data.publishedVersion);
-      setSimPhone(sender());
-    }
-  }, [bot.data]);
-  function checkpoint() {
-    history.current = [...history.current.slice(-49), snapshot.current.graph];
-    future.current = [];
-  }
-  function replace(flow: Flow) {
-    setNodes(flow.nodes);
-    setEdges(flow.edges);
-    setSelected("");
+  const active = nodes.find((n) => n.selected),
+    shown: View = view === "step" && !active ? "none" : view;
+  const problems = useMemo(() => flowProblems(graph), [graph]);
+  const live = versions.data?.find((v) => v.number === published);
+  const unpublished = useMemo(
+    () => !published || (!!live && !same(live.data, graph)),
+    [published, live, graph],
+  );
+  /** Remembers the chatbot before a change. Typing in one field counts as one change. */
+  function mark(tag = "") {
+    const now = Date.now(),
+      typing =
+        tag && lastMark.current.tag === tag && now - lastMark.current.at < 1500;
+    lastMark.current = { tag, at: now };
+    if (!typing) setPast((flows) => [...flows.slice(-49), graph]);
+    setFuture([]);
     setDirty(true);
   }
+  function show(flow: Pick<Flow, "nodes" | "edges">) {
+    setNodes(flow.nodes.map((n) => ({ ...n, selected: n.id === active?.id })));
+    setEdges(flow.edges);
+    setDirty(true);
+  }
+  function travel(back: boolean) {
+    const flow = (back ? past : future).at(-1);
+    if (!flow || !editable) return;
+    (back ? setPast : setFuture)((flows) => flows.slice(0, -1));
+    (back ? setFuture : setPast)((flows) => [...flows, graph]);
+    lastMark.current.tag = "";
+    show(flow);
+  }
   const save = useCallback(async () => {
-    if (!editable || savingNow.current || !initialized.current) return null;
+    if (!editable || savingNow.current) return null;
     savingNow.current = true;
     setSaving(true);
-    setError("");
-    const current = snapshot.current;
+    setError(null);
+    const { graph: draft, name } = latest.current;
     try {
       const result = await api<Bot>(`/bots/${id}`, {
         method: "PATCH",
         body: JSON.stringify({
-          name: current.name,
-          draft: current.graph,
+          name,
+          draft,
           revision: revision.current,
-          priority: bot.data?.priority ?? 100,
+          priority: bot.priority,
         }),
       });
       revision.current = result.revision;
-      if (JSON.stringify(current) === JSON.stringify(snapshot.current))
-        setDirty(false);
-      setNotice("Draft saved");
+      const now = latest.current;
+      if (now.graph === draft && now.name === name) setDirty(false);
       return result;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed");
+      setError(e);
       return null;
     } finally {
       savingNow.current = false;
       setSaving(false);
     }
-  }, [id, editable, bot.data?.priority]);
+  }, [id, editable, bot.priority]);
   useEffect(() => {
-    if (!dirty || saving || !editable || error) return;
-    const timer = setTimeout(() => void save(), 1400);
+    if (!dirty || saving || error) return;
+    const timer = setTimeout(() => void save(), 1200);
     return () => clearTimeout(timer);
-  }, [graph, name, dirty, saving, editable, error, save]);
-  function changeNodes(changes: NodeChange<CanvasNode>[]) {
-    const edits = changes.some(
-      (c) => c.type === "remove" || c.type === "position",
-    );
-    if (edits && !editable) return;
-    if (changes.some((c) => c.type === "remove")) checkpoint();
-    setNodes((n) => applyNodeChanges(changes, n));
-    if (changes.some((c) => c.type === "remove")) {
-      const removed = changes
-        .filter((c) => c.type === "remove")
-        .map((c) => c.id);
-      setEdges((es) =>
-        es.filter(
-          (e) => !removed.includes(e.source) && !removed.includes(e.target),
-        ),
-      );
-    }
-    if (edits) setDirty(true);
-  }
-  function changeEdges(changes: EdgeChange[]) {
-    if (!editable) return;
-    if (changes.some((c) => c.type === "remove")) checkpoint();
-    setEdges((e) => applyEdgeChanges(changes, e));
-    if (changes.some((c) => c.type !== "select")) setDirty(true);
-  }
-  function connect(connection: Connection) {
-    if (!editable) return;
-    checkpoint();
-    setEdges((e) => addEdge({ ...connection, id: crypto.randomUUID() }, e));
-    setDirty(true);
-  }
+  }, [graph, name, dirty, saving, error, save]);
+  // Leaving the page within that second must not lose the last words.
+  useEffect(
+    () => () => {
+      if (latest.current.dirty) void save();
+      void client.invalidateQueries({ queryKey: ["bots"] });
+    },
+    [save, client],
+  );
+  useEffect(() => {
+    const keys = (event: KeyboardEvent) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        (event.target as Element).closest("input, textarea, select, dialog")
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      event.preventDefault();
+      travel(key === "z" && !event.shiftKey);
+    };
+    addEventListener("keydown", keys);
+    return () => removeEventListener("keydown", keys);
+  });
+  const target = chosen ?? usualExit(nodes, edges, active);
   function add(kind: NodeKind, position?: { x: number; y: number }) {
-    if (!editable) return;
-    checkpoint();
-    const node = makeNode(
-      crypto.randomUUID(),
+    mark();
+    const result = insertStep(
+      nodes,
+      edges,
       kind,
-      position?.x ?? 80,
-      position?.y ?? nodes.length * 30,
-      { label: labels[kind] },
+      position ? null : target,
+      position,
     );
-    setNodes((n) => [...n, node]);
-    setSelected(node.id);
-    setDirty(true);
+    setNodes(result.nodes);
+    setEdges(result.edges);
+    setChosen(null);
+    setFresh(result.added);
+    setView("step");
+    const { x, y } = result.nodes.at(-1)!.position;
+    if (!position) center(x, y);
   }
-  const active = nodes.find((n) => n.id === selected),
-    errors = useMemo(() => validateFlow(graph), [graph]);
-  function property(
-    key: keyof FlowNode["data"],
-    value: string | number | FlowNode["data"]["options"],
-  ) {
-    if (!editable) return;
-    checkpoint();
-    setNodes((ns) =>
-      ns.map((n) =>
-        n.id === selected ? { ...n, data: { ...n.data, [key]: value } } : n,
-      ),
-    );
-    setDirty(true);
+  function center(x: number, y: number) {
+    void canvas.setCenter(x + 120, y + 60, {
+      zoom: Math.max(0.8, canvas.getZoom()),
+      duration: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : 400,
+    });
+  }
+  function open(stepId: string) {
+    setNodes((all) => all.map((n) => ({ ...n, selected: n.id === stepId })));
+    setTesting("");
+    setView("step");
+    const step = nodes.find((n) => n.id === stepId);
+    if (step) center(step.position.x, step.position.y);
+  }
+  function erase(steps: string[], lines: string[]) {
+    mark();
+    const result = steps.length
+      ? removeSteps(nodes, edges, steps)
+      : { nodes, edges: edges.filter((edge) => !lines.includes(edge.id)) };
+    setNodes(result.nodes);
+    setEdges(result.edges);
+  }
+  const onStep = useCallback(
+    (stepId: string) => {
+      setTesting(stepId);
+      const step = stepId && canvas.getNode(stepId);
+      if (step) center(step.position.x, step.position.y);
+    },
+    // The canvas stays the same for as long as this chatbot is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canvas],
+  );
+  function changeNodes(changes: NodeChange<CanvasNode>[]) {
+    setNodes((all) => applyNodeChanges(changes, all));
+    if (changes.some((c) => c.type === "select" && c.selected)) {
+      setTesting("");
+      setChosen(null);
+      setView("step");
+    }
+    if (changes.some((c) => c.type === "position" && c.dragging))
+      setDirty(true);
   }
   async function publish() {
-    const saved = await save();
-    if (!saved) return;
+    if (problems.length) {
+      setView("steps");
+      requestAnimationFrame(() => panel.current?.focus());
+      return;
+    }
+    setPublishing(true);
     try {
-      const result = await post<{ version: number }>(`/bots/${id}/publish`, {
-        revision: saved.revision,
-      });
-      setPublished(result.version);
-      setNotice(`Published version ${result.version}`);
+      const saved = await save();
+      if (!saved) return;
+      const { version } = await post<{ version: number }>(
+        `/bots/${id}/publish`,
+        { revision: saved.revision },
+      );
+      setPublished(version);
+      toast(`Version ${version} is published and answers customers.`);
       await client.invalidateQueries({ queryKey: ["versions", id] });
-      await client.invalidateQueries({ queryKey: ["bots"] });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Publish failed");
+      setError(e);
+    } finally {
+      setPublishing(false);
     }
   }
-  if (bot.isPending) return <p role="status">Loading flow…</p>;
-  if (bot.error) return <Alert>{bot.error.message}</Alert>;
+  async function stop() {
+    if (
+      !(await confirm({
+        title: "Stop this chatbot?",
+        text: "It no longer answers new customers. Chats that already started go on to their end. You can publish again at any time.",
+        action: "Stop the chatbot",
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await post(`/bots/${id}/unpublish`);
+      setPublished(null);
+      toast("The chatbot has stopped.");
+    } catch (e) {
+      setError(e);
+    }
+  }
+  async function remove() {
+    if (
+      !(await confirm({
+        title: `Delete “${name}”?`,
+        text: "The chatbot and its older versions disappear. Leads and chats stay.",
+        action: "Delete the chatbot",
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await api(`/bots/${id}`, { method: "DELETE" });
+      setDirty(false);
+      latest.current.dirty = false;
+      toast(`“${name}” is deleted.`);
+      router.push("/dashboard/bots");
+    } catch (e) {
+      setError(e);
+    }
+  }
+  function replace(flow: Flow, text: string) {
+    mark();
+    setNodes(structuredClone(flow.nodes));
+    setEdges(structuredClone(flow.edges));
+    toast(text);
+    requestAnimationFrame(() => void canvas.fitView(opening(flow)));
+  }
+  const context = useMemo(
+    () => ({
+      editable,
+      problems: new Map(
+        problems.flatMap(({ nodeId, text }) =>
+          nodeId ? [[nodeId, text] as const] : [],
+        ),
+      ),
+      taken: new Set(edges.map((edge) => exitKey(edgeExit(edge)))),
+      target: target && shown !== "test" ? exitKey(target) : "",
+      testing,
+      onPick: (exit: Exit) => {
+        setChosen(exit);
+        setView("steps");
+        requestAnimationFrame(() => panel.current?.focus());
+      },
+      onCut: (edge: string) => erase([], [edge]),
+      choiceTitle: (variable: string, choice: string) =>
+        choicesOf(nodes, variable)?.find((o) => o.id === choice)?.title,
+    }),
+    // Everything the callbacks use comes from the values listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editable, problems, edges, nodes, testing, shown, chosen],
+  );
+  const close = () => {
+    setView("none");
+    setTesting("");
+    setChosen(null);
+    setNodes((all) => all.map((n) => ({ ...n, selected: false })));
+  };
   return (
-    <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link href="/dashboard/bots" className="text-xs text-blue-600">
-            ← All flows
-          </Link>
-          <Input
-            aria-label="Flow name"
-            className="mt-2 max-w-sm font-semibold"
+    <CanvasContext.Provider value={context}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-3 py-2.5 sm:px-5">
+        <Link
+          href="/dashboard/bots"
+          aria-label="All chatbots"
+          className="grid size-10 shrink-0 place-content-center rounded-xl transition-colors hover:bg-sunken"
+        >
+          <ArrowLeft size={19} />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <input
+            aria-label="Chatbot name"
             value={name}
-            disabled={!editable}
+            maxLength={100}
+            readOnly={!editable}
+            className="-ml-2 block w-full max-w-sm truncate rounded-lg bg-transparent px-2 py-0.5 font-display text-lg font-extrabold transition-colors hover:bg-page focus:bg-page"
             onChange={(e) => {
               setName(e.target.value);
               setDirty(true);
             }}
           />
-          <p className="mt-2 text-xs text-slate-500">
-            {published ? `Published v${published}` : "Draft only"} ·{" "}
-            {saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved"} ·
-            Published versions never change
-          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+            {published ? (
+              <Status tone="good">Answering customers</Status>
+            ) : (
+              <Status tone="plain">Not published</Status>
+            )}
+            {published && unpublished && (
+              <Status tone="warning">New changes not published</Status>
+            )}
+            {editable && (
+              <span>
+                {saving ? "Saving…" : dirty ? "Not saved yet" : "Draft saved"}
+              </span>
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full items-center justify-end gap-1.5 sm:w-auto">
+          {editable && (
+            <div className="mr-auto flex sm:mr-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Undo"
+                title="Undo"
+                disabled={!past.length}
+                onClick={() => travel(true)}
+              >
+                <Undo2 size={18} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Redo"
+                title="Redo"
+                disabled={!future.length}
+                onClick={() => travel(false)}
+              >
+                <Redo2 size={18} />
+              </Button>
+            </div>
+          )}
           <Button
             variant="outline"
-            disabled={!editable || saving}
-            onClick={() => void save()}
+            aria-pressed={shown === "test"}
+            onClick={() => {
+              if (shown === "test") return close();
+              close();
+              setView("test");
+            }}
           >
-            <Save size={15} />
-            Save
-          </Button>
-          <Button variant="outline" onClick={() => setShowSim((v) => !v)}>
-            <Play size={15} />
+            <Play aria-hidden size={16} />
             Test
           </Button>
-          <Button
-            disabled={!editable || saving || errors.length > 0}
-            onClick={() => void publish()}
-          >
-            Publish
-          </Button>
-          {published && editable && (
+          {editable && (
             <Button
-              variant="ghost"
-              onClick={async () => {
-                try {
-                  await post(`/bots/${id}/unpublish`);
-                  setPublished(null);
-                  setNotice(
-                    "Unpublished. Existing sessions keep their pinned version.",
-                  );
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : "Unpublish failed");
-                }
-              }}
+              variant="accent"
+              loading={publishing}
+              disabled={!!published && !unpublished}
+              onClick={() => void publish()}
             >
-              Unpublish
+              Publish
             </Button>
           )}
         </div>
       </div>
-      {error && (
-        <div className="mb-4">
-          <Alert>{error}</Alert>
-        </div>
-      )}
-      {notice && (
-        <p role="status" className="mb-3 text-xs text-green-700">
-          {notice}
-        </p>
-      )}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Button
-          aria-label="Undo"
-          variant="outline"
-          disabled={!editable || !history.current.length}
-          onClick={() => {
-            const last = history.current.pop();
-            if (last) {
-              future.current.push(graph);
-              replace(last);
-            }
-          }}
-        >
-          <Undo2 size={15} />
-        </Button>
-        <Button
-          aria-label="Redo"
-          variant="outline"
-          disabled={!editable || !future.current.length}
-          onClick={() => {
-            const next = future.current.pop();
-            if (next) {
-              history.current.push(graph);
-              replace(next);
-            }
-          }}
-        >
-          <Redo2 size={15} />
-        </Button>
-        <Button
-          variant="outline"
-          onClick={() => {
-            const url = URL.createObjectURL(
-              new Blob([JSON.stringify(graph, null, 2)], {
-                type: "application/json",
-              }),
-            );
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "portalflow-flow.json";
-            a.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          <Download size={15} />
-          Export JSON
-        </Button>
-        <Button
-          variant="outline"
-          disabled={!editable}
-          onClick={() => importInput.current?.click()}
-        >
-          <Upload size={15} />
-          Import JSON
-        </Button>
-        <input
-          ref={importInput}
-          type="file"
-          accept="application/json,.json"
-          className="hidden"
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            try {
-              if (file.size > 100000)
-                throw new Error("Flow file must be smaller than 100 KB");
-              const parsed = flowSchema.parse(JSON.parse(await file.text()));
-              checkpoint();
-              replace(parsed);
-            } catch (e) {
-              setError(e instanceof Error ? e.message : "Invalid flow JSON");
-            } finally {
-              if (importInput.current) importInput.current.value = "";
-            }
-          }}
-        />
-        <select
-          aria-label="Flow template"
-          className="input max-w-56 text-xs"
-          value={template}
-          onChange={(e) => setTemplate(e.target.value)}
-        >
-          {flowTemplates.map((t) => (
-            <option key={t.name}>{t.name}</option>
-          ))}
-        </select>
-        <Button
-          variant="outline"
-          disabled={!editable}
-          onClick={() => {
-            if (
-              confirm(
-                "Replace the draft with this template? Published versions are unchanged.",
-              )
-            ) {
-              checkpoint();
-              replace(
-                structuredClone(
-                  flowTemplates.find((t) => t.name === template)!.flow,
-                ),
-              );
-            }
-          }}
-        >
-          Use template
-        </Button>
-      </div>
-      <div className="grid overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:grid-cols-[160px_minmax(250px,1fr)_230px]">
-        <aside className="flex flex-wrap gap-2 border-b border-slate-200 p-3 dark:border-slate-800 lg:flex-col lg:border-r lg:border-b-0">
-          <h2 className="w-full py-2 text-xs font-semibold uppercase text-slate-500">
-            Node library
-          </h2>
-          {nodeKinds.map((kind) => (
-            <button
-              key={kind}
-              draggable={editable}
-              disabled={!editable}
-              onDragStart={(e) =>
-                e.dataTransfer.setData("application/portalflow-node", kind)
-              }
-              onClick={() => add(kind)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800"
+      {!!error && (
+        <Alert className="m-3 mb-0">
+          {message(error)}
+          {error instanceof ApiError && error.status === 409 && (
+            <Button
+              variant="outline"
+              size="small"
+              className="mt-3 flex"
+              onClick={onReload}
             >
-              {labels[kind]}
-            </button>
-          ))}
-        </aside>
+              Open the latest version
+            </Button>
+          )}
+          {!(error instanceof ApiError && error.status === 409) && dirty && (
+            <Button
+              variant="outline"
+              size="small"
+              className="mt-3 flex"
+              onClick={() => void save()}
+            >
+              Save again
+            </Button>
+          )}
+        </Alert>
+      )}
+      <div className="flex min-h-0 flex-1">
         <div
-          style={{ height: 620 }}
+          className="relative min-w-0 flex-1 bg-page"
           onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(dragged)) return;
             e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
+            e.dataTransfer.dropEffect = "copy";
           }}
           onDrop={(e) => {
+            const kind = e.dataTransfer.getData(dragged) as NodeKind;
+            if (!nodeKinds.includes(kind) || !editable) return;
             e.preventDefault();
-            const kind = e.dataTransfer.getData("application/portalflow-node");
-            if (nodeKinds.includes(kind as NodeKind))
-              add(
-                kind as NodeKind,
-                canvas.screenToFlowPosition({ x: e.clientX, y: e.clientY }),
-              );
+            const { x, y } = canvas.screenToFlowPosition({
+              x: e.clientX,
+              y: e.clientY,
+            });
+            add(kind, { x: x - 120, y: y - 30 });
           }}
         >
           <ReactFlow
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             onNodesChange={changeNodes}
-            onEdgesChange={changeEdges}
-            onConnect={connect}
-            onNodeClick={(_e, node) => setSelected(node.id)}
-            onNodeDragStart={() => checkpoint()}
+            onEdgesChange={(changes: EdgeChange[]) =>
+              setEdges((all) => applyEdgeChanges(changes, all))
+            }
+            onConnect={(connection) => {
+              mark();
+              const taken = exitKey({
+                source: connection.source,
+                handle: connection.sourceHandle,
+              });
+              // An exit leads to one step, so a new line takes the place of the old one.
+              setEdges((all) =>
+                addEdge(
+                  { ...connection, id: crypto.randomUUID() },
+                  all.filter((edge) => exitKey(edgeExit(edge)) !== taken),
+                ),
+              );
+            }}
+            isValidConnection={({ source, target }) => source !== target}
+            onNodeDragStart={() => mark()}
+            onPaneClick={() => shown === "step" && setView("none")}
+            onBeforeDelete={async ({ nodes: gone, edges: cut }) => {
+              if (editable)
+                erase(
+                  gone.map((n) => n.id),
+                  cut.map((edge) => edge.id),
+                );
+              return false;
+            }}
             nodesDraggable={editable}
             nodesConnectable={editable}
             deleteKeyCode={editable ? ["Backspace", "Delete"] : null}
             fitView
-            minZoom={0.2}
-            maxZoom={2}
+            fitViewOptions={opening(first)}
+            minZoom={0.25}
+            maxZoom={1.6}
+            panOnScroll
+            zoomOnDoubleClick={false}
           >
-            <Background gap={20} />
-            <Controls />
-            <MiniMap pannable zoomable />
-          </ReactFlow>
-        </div>
-        <aside className="border-t border-slate-200 p-4 dark:border-slate-800 lg:border-t-0 lg:border-l">
-          <h2 className="mb-5 text-xs font-semibold uppercase text-slate-500">
-            Node properties
-          </h2>
-          {active ? (
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="node-label">Label</label>
-                <Input
-                  id="node-label"
-                  value={active.data.label}
-                  disabled={!editable}
-                  onChange={(e) => property("label", e.target.value)}
-                />
-              </div>
-              {["text", "ask", "buttons", "list", "handoff"].includes(
-                active.type ?? "",
-              ) && (
-                <div>
-                  <label htmlFor="node-message">Message</label>
-                  <textarea
-                    id="node-message"
-                    className="input min-h-28 text-sm"
-                    value={active.data.text}
-                    disabled={!editable}
-                    onChange={(e) => property("text", e.target.value)}
-                  />
-                  <p className="mt-1 text-[10px] text-slate-500">
-                    Use {"{{name}}"} for a captured variable.
-                  </p>
-                </div>
-              )}
-              {["ask", "buttons", "list", "condition", "set_variable"].includes(
-                active.type ?? "",
-              ) && (
-                <div>
-                  <label htmlFor="node-variable">Variable</label>
-                  <Input
-                    id="node-variable"
-                    value={active.data.variable}
-                    disabled={!editable}
-                    onChange={(e) => property("variable", e.target.value)}
-                  />
-                </div>
-              )}
-              {active.type === "ask" && (
-                <div>
-                  <label htmlFor="input-type">Answer type</label>
-                  <select
-                    id="input-type"
-                    className="input"
-                    value={active.data.inputKind}
-                    disabled={!editable}
-                    onChange={(e) => property("inputKind", e.target.value)}
-                  >
-                    {["text", "email", "number"].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {["buttons", "list"].includes(active.type ?? "") && (
-                <fieldset className="space-y-2">
-                  <legend className="text-sm font-semibold">
-                    Menu options
-                  </legend>
-                  {(active.data.options ?? []).map((option, index) => (
-                    <div
-                      key={option.id}
-                      className="space-y-1 rounded border p-2"
-                    >
-                      <label htmlFor={`option-${option.id}`}>
-                        Option {index + 1} title
-                      </label>
-                      <Input
-                        id={`option-${option.id}`}
-                        value={option.title}
-                        maxLength={20}
-                        disabled={!editable}
-                        onChange={(e) =>
-                          property(
-                            "options",
-                            active.data.options.map((o) =>
-                              o.id === option.id
-                                ? { ...o, title: e.target.value }
-                                : o,
-                            ),
-                          )
-                        }
-                      />
-                      <p className="text-xs text-slate-500">
-                        Value: {option.id}
-                      </p>
-                      <Button
-                        variant="ghost"
-                        disabled={!editable}
-                        onClick={() =>
-                          property(
-                            "options",
-                            active.data.options.filter(
-                              (o) => o.id !== option.id,
-                            ),
-                          )
-                        }
-                      >
-                        Remove option {index + 1}
-                      </Button>
-                    </div>
-                  ))}
-                  <Button
-                    variant="outline"
-                    disabled={
-                      !editable ||
-                      (active.data.options?.length ?? 0) >=
-                        (active.type === "buttons" ? 3 : 10)
-                    }
-                    onClick={() =>
-                      property("options", [
-                        ...(active.data.options ?? []),
-                        {
-                          id: `opt_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`,
-                          title: `Option ${(active.data.options?.length ?? 0) + 1}`,
-                        },
-                      ])
-                    }
-                  >
-                    Add option
-                  </Button>
-                  <p className="text-xs text-slate-500">
-                    Connect each option handle to its next node. The selected
-                    option ID is saved in the variable.
-                  </p>
-                </fieldset>
-              )}
-              {active.type === "delay" && (
-                <div>
-                  <label htmlFor="delay-seconds">Delay (seconds)</label>
-                  <Input
-                    id="delay-seconds"
-                    type="number"
-                    min={1}
-                    max={604800}
-                    step={1}
-                    value={active.data.delaySeconds ?? 60}
-                    disabled={!editable}
-                    onChange={(e) =>
-                      property("delaySeconds", Number(e.target.value))
-                    }
-                  />
-                  <p className="mt-2 text-xs text-slate-500">
-                    1 second to 7 days. A stored deadline survives restarts.
-                    Replies still require an open service window.
-                  </p>
-                </div>
-              )}
-              {["ask", "buttons", "list"].includes(active.type ?? "") && (
-                <div>
-                  <label htmlFor="answer-timeout">
-                    Answer timeout (seconds)
-                  </label>
-                  <Input
-                    id="answer-timeout"
-                    type="number"
-                    min={1}
-                    max={86400}
-                    step={1}
-                    value={active.data.timeoutSeconds ?? 86400}
-                    disabled={!editable}
-                    onChange={(e) =>
-                      property("timeoutSeconds", Number(e.target.value))
-                    }
-                  />
-                  <p className="mt-2 text-xs text-slate-500">
-                    The worker expires unanswered questions without sending a
-                    follow-up.
-                  </p>
-                </div>
-              )}
-              {active.type === "condition" && (
-                <div>
-                  <label htmlFor="operator">Operator</label>
-                  <select
-                    id="operator"
-                    className="input"
-                    value={active.data.operator}
-                    disabled={!editable}
-                    onChange={(e) => property("operator", e.target.value)}
-                  >
-                    {["equals", "contains", "exists", "gte"].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {active.type === "start" && (
-                <div>
-                  <label htmlFor="trigger">Trigger</label>
-                  <select
-                    id="trigger"
-                    className="input text-sm"
-                    value={active.data.trigger}
-                    disabled={!editable}
-                    onChange={(e) => property("trigger", e.target.value)}
-                  >
-                    <option value="first">First customer message</option>
-                    <option value="keyword">Exact keyword</option>
-                  </select>
-                </div>
-              )}
-              {([
-                "condition",
-                "set_variable",
-                "apply_tag",
-                "remove_tag",
-              ].includes(active.type ?? "") ||
-                (active.type === "start" &&
-                  active.data.trigger === "keyword")) && (
-                <div>
-                  <label htmlFor="node-value">Value</label>
-                  <Input
-                    id="node-value"
-                    value={active.data.value}
-                    disabled={!editable}
-                    onChange={(e) => property("value", e.target.value)}
-                  />
-                </div>
-              )}
+            <Background gap={22} size={1.6} />
+            <Controls showInteractive={false} fitViewOptions={{ maxZoom: 1 }}>
               {editable && (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    aria-label="Duplicate node"
-                    variant="outline"
-                    onClick={() => {
-                      checkpoint();
-                      const copy = {
-                        ...active,
-                        id: crypto.randomUUID(),
-                        position: {
-                          x: active.position.x + 40,
-                          y: active.position.y + 40,
-                        },
-                        data: {
-                          ...active.data,
-                          label: `${active.data.label} copy`,
-                        },
-                      };
-                      setNodes((n) => [...n, copy]);
-                      setSelected(copy.id);
-                      setDirty(true);
-                    }}
-                  >
-                    <Copy size={15} />
-                  </Button>
-                  <Button
-                    aria-label="Delete node"
-                    variant="outline"
-                    onClick={() => {
-                      checkpoint();
-                      setNodes((n) => n.filter((v) => v.id !== selected));
-                      setEdges((e) =>
-                        e.filter(
-                          (v) => v.source !== selected && v.target !== selected,
-                        ),
-                      );
-                      setSelected("");
-                      setDirty(true);
-                    }}
-                  >
-                    <Trash2 size={15} />
-                  </Button>
-                </div>
+                <ControlButton
+                  title="Put the steps in order"
+                  aria-label="Put the steps in order"
+                  onClick={() => {
+                    mark();
+                    setNodes(tidy(nodes, edges));
+                    requestAnimationFrame(
+                      () => void canvas.fitView({ maxZoom: 1, duration: 300 }),
+                    );
+                  }}
+                >
+                  <Network aria-hidden />
+                </ControlButton>
               )}
+            </Controls>
+          </ReactFlow>
+          {editable && (
+            <Button
+              className="absolute bottom-4 right-4 z-10 shadow-lg lg:hidden"
+              onClick={() => setView("steps")}
+            >
+              <Plus aria-hidden size={17} />
+              Add a step
+            </Button>
+          )}
+        </div>
+        <aside
+          className={cn(
+            "border-line bg-surface lg:static lg:z-auto lg:flex lg:h-auto lg:w-[23rem] lg:shrink-0 lg:flex-col lg:rounded-none lg:border-l lg:shadow-none",
+            shown === "none"
+              ? "hidden"
+              : "enter fixed inset-x-0 bottom-0 z-30 flex h-[70dvh] flex-col rounded-t-2xl border-t shadow-2xl lg:animate-none",
+          )}
+        >
+          <div className="flex min-h-14 items-center gap-3 border-b border-line px-5">
+            {shown === "step" && active && (
+              <StepIcon kind={active.type ?? "text"} />
+            )}
+            <h2
+              ref={panel}
+              tabIndex={-1}
+              className="min-w-0 flex-1 truncate font-bold outline-none"
+            >
+              {shown === "test"
+                ? "Test the chatbot"
+                : shown === "step" && active
+                  ? stepName({ type: active.type ?? "text", data: active.data })
+                  : editable
+                    ? "Add a step"
+                    : "Chatbot"}
+            </h2>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={shown === "test" ? "Close the test" : "Done"}
+              className={cn("-mr-2", shown === "none" && "hidden")}
+              onClick={close}
+            >
+              <X size={18} />
+            </Button>
+          </div>
+          {shown === "test" ? (
+            <Try
+              botId={id}
+              flow={graph}
+              published={published}
+              editable={editable}
+              onStep={onStep}
+              onOpen={open}
+            />
+          ) : shown === "step" && active ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <StepForm
+                key={active.id}
+                node={active}
+                editable={editable}
+                fresh={fresh === active.id}
+                problems={problems
+                  .filter((problem) => problem.nodeId === active.id)
+                  .map((problem) => problem.text)}
+                names={answerNames(earlier(nodes, edges, active.id))}
+                choices={(variable) => choicesOf(nodes, variable)}
+                onChange={(key, value) => {
+                  mark(`${active.id}.${key}`);
+                  setNodes((all) =>
+                    all.map((n) =>
+                      n.id === active.id
+                        ? { ...n, data: { ...n.data, [key]: value } }
+                        : n,
+                    ),
+                  );
+                  // A choice that is gone leaves no line behind.
+                  if (key === "options") {
+                    const left = exits({
+                      ...active,
+                      data: { ...active.data, [key]: value },
+                    }).map(exitKey);
+                    setEdges((all) =>
+                      all.filter(
+                        (edge) =>
+                          edge.source !== active.id ||
+                          left.includes(exitKey(edgeExit(edge))),
+                      ),
+                    );
+                  }
+                }}
+                onCopy={() => {
+                  mark();
+                  const copy: CanvasNode = {
+                    ...active,
+                    id: crypto.randomUUID(),
+                    position: {
+                      x: active.position.x + 280,
+                      y: active.position.y,
+                    },
+                  };
+                  setNodes((all) => [
+                    ...all.map((n) => ({ ...n, selected: false })),
+                    copy,
+                  ]);
+                  setFresh(copy.id);
+                }}
+                onDelete={() => {
+                  erase([active.id], []);
+                  setView("none");
+                }}
+              />
             </div>
           ) : (
-            <p className="text-sm text-slate-500">
-              Select a node to edit its behavior. Drag handles to connect nodes.
-            </p>
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
+              {problems.length > 0 && (
+                <section
+                  aria-label="To correct"
+                  className="rounded-xl bg-warn-soft p-4 text-sm text-warn"
+                >
+                  <h3 className="font-bold">
+                    {problems.length === 1
+                      ? "Correct this before you publish"
+                      : `Correct these ${problems.length} things before you publish`}
+                  </h3>
+                  <ul className="mt-2 space-y-1">
+                    {problems.slice(0, 8).map(({ text, nodeId }, index) => {
+                      const step = nodes.find((n) => n.id === nodeId);
+                      return (
+                        <li key={index}>
+                          {step ? (
+                            <button
+                              type="button"
+                              className="flex min-h-10 w-full cursor-pointer items-center gap-2 text-left hover:underline"
+                              onClick={() => open(step.id)}
+                            >
+                              <span className="min-w-0 flex-1">
+                                <b>
+                                  {stepName({
+                                    type: step.type ?? "text",
+                                    data: step.data,
+                                  })}
+                                </b>
+                                : {text}
+                              </span>
+                              <ChevronRight
+                                aria-hidden
+                                size={16}
+                                className="shrink-0"
+                              />
+                            </button>
+                          ) : (
+                            text
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              )}
+              {published && numbers.data?.length === 0 && (
+                <Notice>
+                  <p>Customers cannot reach this chatbot yet.</p>
+                  <Link
+                    href="/dashboard/whatsapp"
+                    className="font-bold text-link underline underline-offset-4"
+                  >
+                    Connect your WhatsApp number
+                  </Link>
+                </Notice>
+              )}
+              {!editable && (
+                <p className="text-sm leading-relaxed text-muted">
+                  You can look at this chatbot and test it. An owner,
+                  administrator or manager can change it. Press a step to read
+                  it.
+                </p>
+              )}
+              {editable && (
+                <Palette
+                  target={target}
+                  nodes={nodes}
+                  onAdd={add}
+                  onDrag={(event, kind) =>
+                    event.dataTransfer.setData(dragged, kind)
+                  }
+                />
+              )}
+              <section className="border-t border-line pt-5">
+                <h3 className="mb-2 text-sm font-bold">More</h3>
+                <div className="-mx-2 text-sm">
+                  {editable && (
+                    <Tool
+                      icon={LayoutTemplate}
+                      onClick={() => setPicking(true)}
+                    >
+                      Start again from a ready chatbot
+                    </Tool>
+                  )}
+                  <Tool
+                    icon={Download}
+                    onClick={() => {
+                      const url = URL.createObjectURL(
+                        new Blob([JSON.stringify(graph, null, 2)], {
+                          type: "application/json",
+                        }),
+                      );
+                      const link = document.createElement("a");
+                      link.href = url;
+                      link.download = `${name.replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase() || "chatbot"}.json`;
+                      link.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                  >
+                    Save a copy as a file
+                  </Tool>
+                  {editable && (
+                    <Tool icon={Upload} onClick={() => file.current?.click()}>
+                      Open a copy from a file
+                    </Tool>
+                  )}
+                  {editable && published && (
+                    <Tool icon={Power} onClick={() => void stop()}>
+                      Stop this chatbot
+                    </Tool>
+                  )}
+                  {editable && (
+                    <Tool icon={Trash2} onClick={() => void remove()}>
+                      Delete this chatbot
+                    </Tool>
+                  )}
+                </div>
+                <input
+                  ref={file}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const picked = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!picked) return;
+                    try {
+                      if (picked.size > 100000) throw new Error();
+                      replace(
+                        flowSchema.parse(JSON.parse(await picked.text())),
+                        "The file is now your draft. Undo brings the old one back.",
+                      );
+                      setError(null);
+                    } catch {
+                      setError(
+                        new Error(
+                          "This file is not a chatbot. Choose one that you saved here.",
+                        ),
+                      );
+                    }
+                  }}
+                />
+              </section>
+              {!!versions.data?.length && (
+                <section className="border-t border-line pt-5">
+                  <h3 className="mb-2 flex items-center gap-2 text-sm font-bold">
+                    <History aria-hidden size={16} />
+                    Published versions
+                  </h3>
+                  <ul className="text-sm">
+                    {versions.data.slice(0, 10).map((version) => (
+                      <li
+                        key={version.id}
+                        className="flex min-h-11 items-center justify-between gap-3"
+                      >
+                        <span>
+                          Version {version.number}
+                          <span className="block text-xs text-muted">
+                            {time(version.createdAt, me.tenant.timezone)}
+                          </span>
+                        </span>
+                        {version.number === published ? (
+                          <Status tone="good">In use</Status>
+                        ) : (
+                          editable && (
+                            <button
+                              type="button"
+                              className="min-h-10 cursor-pointer font-semibold text-link hover:underline"
+                              onClick={() =>
+                                replace(
+                                  flowSchema.parse(version.data),
+                                  `Version ${version.number} is your draft. Publish to use it.`,
+                                )
+                              }
+                            >
+                              Bring back
+                            </button>
+                          )
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
           )}
         </aside>
       </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-          <h2 className="mb-2 text-sm font-semibold">Flow validation</h2>
-          {errors.length ? (
-            <ul className="list-inside list-disc text-xs text-red-600">
-              {errors.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-green-700">
-              Valid graph · All nodes reachable · No cycles
-            </p>
-          )}
-        </section>
-        <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
-          <h2 className="mb-2 text-sm font-semibold">Version history</h2>
-          <div className="flex gap-2">
-            <select
-              aria-label="Published version"
-              className="input text-xs"
-              value={version}
-              onChange={(e) => setVersion(e.target.value)}
-            >
-              <option value="">Select an immutable version</option>
-              {versions.data?.map((v) => (
-                <option key={v.id} value={v.id}>
-                  Version {v.number} · {new Date(v.createdAt).toLocaleString()}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="outline"
-              disabled={!editable || !version}
-              onClick={() => {
-                checkpoint();
-                replace(
-                  structuredClone(
-                    versions.data!.find((v) => v.id === version)!.data,
-                  ),
-                );
-              }}
-            >
-              Restore draft
-            </Button>
-          </div>
-        </section>
-      </div>
-      {showSim && (
-        <section className="mt-6 rounded-xl border border-blue-200 bg-white p-5 dark:bg-slate-900">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-semibold">Live engine simulator</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Tests published v{published ?? "—"} through the real worker.
-                Sender: {simPhone}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setSimPhone(sender());
-                setInput("");
-              }}
-            >
-              Reset test sender
-            </Button>
-          </div>
-          {!published && (
-            <p className="mb-3 text-sm text-amber-700">
-              Publish the validated draft before testing.
-            </p>
-          )}
-          <div className="grid gap-5 md:grid-cols-2">
-            <div>
-              <div className="mb-4 max-h-72 space-y-2 overflow-y-auto rounded-lg bg-slate-50 p-3 dark:bg-slate-950">
-                {messages.data?.items.map((m) => (
-                  <p
-                    key={m.id}
-                    className={`rounded-lg p-2 text-sm ${m.direction === "OUTBOUND" ? "bg-blue-100 text-blue-900" : "bg-white text-slate-700"}`}
-                  >
-                    <strong className="mr-2 text-xs">
-                      {m.direction === "OUTBOUND" ? "Bot" : "Customer"}
-                    </strong>
-                    {m.text}
-                    {m.interactive && (
-                      <span className="mt-2 flex flex-wrap gap-2">
-                        {m.interactive.options.map((option) => (
-                          <Button
-                            key={option.id}
-                            variant="outline"
-                            disabled={
-                              !editable ||
-                              testing ||
-                              execution?.status !== "WAITING" ||
-                              !["SENT", "DELIVERED", "READ"].includes(
-                                m.status,
-                              ) ||
-                              m.idempotencyKey !==
-                                `bot:${execution.id}:${execution.currentNode}:${execution.steps}`
-                            }
-                            onClick={async () => {
-                              setTesting(true);
-                              setError("");
-                              try {
-                                await post(`/bots/${id}/simulate`, {
-                                  externalId: crypto.randomUUID(),
-                                  phone: simPhone,
-                                  text: option.title,
-                                  reply: {
-                                    messageId: m.id,
-                                    optionId: option.id,
-                                  },
-                                });
-                                await executions.refetch();
-                              } catch (e) {
-                                setError(
-                                  e instanceof Error
-                                    ? e.message
-                                    : "Simulation failed",
-                                );
-                              } finally {
-                                setTesting(false);
-                              }
-                            }}
-                          >
-                            {option.title}
-                          </Button>
-                        ))}
-                      </span>
-                    )}
-                  </p>
-                ))}
-                {!execution && (
-                  <p className="text-sm text-slate-500">
-                    Send a customer message to start the published flow.
-                  </p>
-                )}
-              </div>
-              <form
-                className="flex gap-2"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setTesting(true);
-                  setError("");
-                  try {
-                    await post(`/bots/${id}/simulate`, {
-                      externalId: crypto.randomUUID(),
-                      phone: simPhone,
-                      text: input,
-                    });
-                    setInput("");
-                    await executions.refetch();
-                  } catch (e) {
-                    setError(
-                      e instanceof Error ? e.message : "Simulation failed",
-                    );
-                  } finally {
-                    setTesting(false);
-                  }
-                }}
-              >
-                <Input
-                  aria-label="Simulated customer message"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  required
-                  placeholder="Type a customer reply…"
-                />
-                <Button disabled={!editable || !published || testing}>
-                  Send test
-                </Button>
-              </form>
-              {execution && (
-                <Link
-                  className="mt-3 block text-xs text-blue-600"
-                  href="/dashboard/inbox"
-                >
-                  Open the conversation in Inbox →
-                </Link>
-              )}
-            </div>
-            <div>
-              <p className="mb-3 text-sm font-semibold">
-                Execution: {execution?.status ?? "Not started"}
-              </p>
-              {(executions.error || messages.error) && (
-                <Alert>
-                  {executions.error?.message || messages.error?.message}
-                </Alert>
-              )}
-              {execution?.wakeAt && (
-                <p className="mb-3 text-xs text-slate-500">
-                  Scheduled resume
-                  {execution.status === "PAUSED" ? " (paused)" : ""}:{" "}
-                  {new Date(execution.wakeAt).toLocaleString("en-IN", {
-                    timeZone: me.tenant.timezone,
-                  })}
-                </p>
-              )}
-              {execution?.waitExpiresAt && (
-                <p className="mb-3 text-xs text-slate-500">
-                  Answer deadline:{" "}
-                  {new Date(execution.waitExpiresAt).toLocaleString("en-IN", {
-                    timeZone: me.tenant.timezone,
-                  })}
-                </p>
-              )}
-              {execution?.error && <Alert>{execution.error}</Alert>}
-              <h3 className="text-xs font-semibold">Captured variables</h3>
-              <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-950">
-                {JSON.stringify(execution?.variables ?? {}, null, 2)}
-              </pre>
-              <h3 className="mt-4 text-xs font-semibold">Execution log</h3>
-              <div className="mt-2 max-h-32 overflow-auto text-xs text-slate-500">
-                {execution?.logs.map((log, i) => (
-                  <p key={i}>
-                    {log.nodeId}:{" "}
-                    {log.optionId
-                      ? `selected → ${log.optionId}`
-                      : (log.state ?? `branch → ${log.branch}`)}
-                  </p>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
+      {picking && (
+        <Dialog
+          wide
+          title="Start again from a ready chatbot"
+          onClose={() => setPicking(false)}
+        >
+          <p className="mb-4 text-sm text-muted">
+            It takes the place of your draft. What is published stays the same,
+            and Undo brings the old draft back.
+          </p>
+          <TemplatePicker
+            busy={false}
+            onPick={(template) => {
+              setPicking(false);
+              replace(template.flow, `“${template.name}” is now your draft.`);
+            }}
+          />
+        </Dialog>
       )}
-    </>
+    </CanvasContext.Provider>
+  );
+}
+/** Opens with the first steps in readable size instead of the whole chatbot in tiny letters. */
+const opening = (flow: Flow) => ({
+  nodes: flow.nodes.slice(0, 4).map(({ id }) => ({ id })),
+  maxZoom: 1,
+  padding: 0.12,
+});
+const choicesOf = (nodes: CanvasNode[], variable: string) => {
+  const options = nodes
+    .filter(
+      (n) =>
+        ["buttons", "list"].includes(n.type ?? "") &&
+        n.data.variable === variable,
+    )
+    .flatMap((n) => n.data.options);
+  return options.length ? options : undefined;
+};
+function Palette({
+  target,
+  nodes,
+  onAdd,
+  onDrag,
+}: {
+  target: Exit | null;
+  nodes: CanvasNode[];
+  onAdd: (kind: NodeKind) => void;
+  onDrag: (event: React.DragEvent, kind: NodeKind) => void;
+}) {
+  const before = nodes.find((n) => n.id === target?.source),
+    exit =
+      before && target
+        ? exits(before).find((e) => exitKey(e) === exitKey(target))?.title
+        : undefined;
+  return (
+    <div className="space-y-5">
+      <p className="text-sm leading-relaxed text-muted">
+        {before ? (
+          <>
+            It goes after{" "}
+            <b className="text-ink">
+              {stepName({ type: before.type ?? "text", data: before.data })}
+              {exit && `, ${exit}`}
+            </b>
+            . Press a + on the chatbot to pick another place.
+          </>
+        ) : (
+          "Press a step to add it."
+        )}
+      </p>
+      {palette.map(([title, kinds]) => (
+        <section key={title}>
+          <h3 className="mb-2 text-sm font-bold">{title}</h3>
+          <div className="-mx-2">
+            {kinds.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                draggable
+                onDragStart={(event) => onDrag(event, kind)}
+                onClick={() => onAdd(kind)}
+                className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-page"
+              >
+                <StepIcon kind={kind} />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">
+                    {stepNames[kind]}
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {aboutStep(kind)}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+function Tool({
+  icon: Icon,
+  onClick,
+  children,
+}: React.PropsWithChildren<{ icon: typeof Plus; onClick: () => void }>) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-2 text-left font-medium transition-colors hover:bg-page"
+    >
+      <Icon aria-hidden size={17} className="shrink-0 text-muted" />
+      {children}
+    </button>
   );
 }

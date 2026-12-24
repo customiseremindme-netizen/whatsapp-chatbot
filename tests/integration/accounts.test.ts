@@ -202,7 +202,15 @@ describe.sequential("PostgreSQL tenant isolation and authentication", () => {
     expect((await a.call("/auth/refresh", "POST")).status).toBe(201);
     expect(a.cookies.get("pf_refresh")).not.toBe(old.get("pf_refresh"));
     const attacker = new Client();
-    attacker.cookies = old;
+    attacker.cookies = new Map(old);
+    // A moment later it may be this person's other open tab. It gets no new cookies.
+    expect((await attacker.call("/auth/refresh", "POST")).status).toBe(409);
+    expect(attacker.cookies).toEqual(old);
+    expect((await a.call("/auth/me")).status).toBe(200);
+    await db.session.update({
+      where: { id: alice.sessionId },
+      data: { rotatedAt: new Date(Date.now() - 11000) },
+    });
     expect((await attacker.call("/auth/refresh", "POST")).status).toBe(401);
     expect((await a.call("/auth/me")).status).toBe(401);
     expect(

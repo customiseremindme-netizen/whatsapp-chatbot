@@ -34,6 +34,7 @@ import { Database } from "./database";
 import { AuthRequest } from "./auth";
 import { parse } from "./controllers";
 import { InboxGateway } from "./inbox.gateway";
+import { waitingForTeam } from "./queries";
 const uuid = z.string().uuid();
 function canWrite(req: AuthRequest) {
   if (req.auth.role === "VIEWER")
@@ -62,6 +63,7 @@ export class ContactsController {
     const [items, total] = await this.database.db.$transaction([
       this.database.db.contact.findMany({
         where,
+        include: { conversation: { select: { id: true } } },
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
         take: limit,
@@ -208,6 +210,8 @@ export class ConversationsController {
       pageSchema.extend({
         status: z.enum(["OPEN", "CLOSED"]).optional(),
         assignedUserId: uuid.optional(),
+        /** Only chats where a person has to answer. */
+        waiting: z.literal("true").optional(),
       }),
       query,
     );
@@ -226,6 +230,7 @@ export class ConversationsController {
       },
       ...(input.status ? { status: input.status } : {}),
       ...(input.assignedUserId ? { assignedUserId: input.assignedUserId } : {}),
+      ...(input.waiting ? waitingForTeam : {}),
     };
     const [items, total] = await this.database.db.$transaction([
       this.database.db.conversation.findMany({
@@ -279,10 +284,12 @@ export class ConversationsController {
     const conversation = await this.find(req, id),
       input = parse(messageSchema, body);
     if (conversation.contact.optedOutAt)
-      throw new ForbiddenException("Contact has opted out");
+      throw new ForbiddenException(
+        "This person asked to receive no more messages",
+      );
     if (!withinServiceWindow(conversation.lastInboundAt))
       throw new ForbiddenException(
-        "24-hour service window closed. Approved templates are required and not available in this release.",
+        "WhatsApp allows replies for 24 hours after the customer's last message. That time is over.",
       );
     const message = await this.database.db.$transaction(async (tx) => {
       const { messages } = await assertActive(tx, req.auth.tenantId);

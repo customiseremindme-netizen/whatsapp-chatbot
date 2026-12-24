@@ -22,6 +22,13 @@ model User {
   passwordHash String
   emailVerifiedAt DateTime?
   platformAdmin Boolean @default(false)
+  // Two-step sign-in. The encrypted secret is saved first; it counts once twoStepEnabledAt is set.
+  twoStepSecret String?
+  twoStepEnabledAt DateTime?
+  // The last 30-second step whose code was accepted, so one code never works twice.
+  twoStepUsedStep Int?
+  // Hashes of unused one-time codes for a lost phone.
+  recoveryCodes String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   memberships TenantMembership[]
@@ -80,6 +87,9 @@ model Session {
   accessHash String @unique
   refreshHash String @unique
   previousRefreshHash String?
+  rotatedAt DateTime?
+  // For example "Chrome on Android", so people can recognise their own devices.
+  device String?
   csrfHash String
   accessExpiresAt DateTime
   expiresAt DateTime
@@ -398,7 +408,8 @@ model SubscriptionPlan {
 model PlatformConfiguration {
   id String @id @default("global")
   brandName String @default("PortalFlow")
-  primaryColor String @default("#2563EB")
+  primaryColor String @default("#293E95")
+  accentColor String @default("#ACDA21")
   supportEmail String @default("support@example.com")
   revision Int @default(1)
   createdAt DateTime @default(now())

@@ -1,332 +1,174 @@
 "use client";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ContactRecord, PageResult } from "@portalflow/shared";
-import { Card, Input, Button, Alert } from "@portalflow/ui";
-import { Plus, Search, Users } from "lucide-react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { ContactRound, Plus } from "lucide-react";
+import type { ContactRecord, PageResult } from "@portalflow/shared";
+import {
+  Alert,
+  Button,
+  Card,
+  Cell,
+  Empty,
+  Loading,
+  PageHeader,
+  Row,
+  Status,
+  Table,
+} from "@portalflow/ui";
+import { Avatar } from "../../../components/avatar";
+import { ContactForm } from "../../../components/contact-form";
+import { SearchBox, useSettled } from "../../../components/filters";
+import { Pager } from "../../../components/parts";
 import { useIdentity } from "../../../components/workspace";
-import { api, post } from "../../../lib/api";
+import { api } from "../../../lib/api";
+import { count } from "../../../lib/format";
 export default function Contacts() {
   const me = useIdentity(),
-    client = useQueryClient();
+    writable = me.role !== "VIEWER";
   const [page, setPage] = useState(1),
-    [search, setSearch] = useState(""),
-    [editing, setEditing] = useState<ContactRecord | null>(null),
-    [showForm, setShowForm] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false);
-  const [name, setName] = useState(""),
-    [phone, setPhone] = useState(""),
-    [email, setEmail] = useState(""),
-    [company, setCompany] = useState(""),
-    [tags, setTags] = useState(""),
-    [notes, setNotes] = useState("");
+    [typed, setTyped] = useState(""),
+    [open, setOpen] = useState<ContactRecord | "new" | null>(null);
+  const search = useSettled(typed.trim());
   const contacts = useQuery({
     queryKey: ["contacts", me.tenant.id, page, search],
     queryFn: () =>
       api<PageResult<ContactRecord>>(
         `/contacts?page=${page}&search=${encodeURIComponent(search)}`,
       ),
+    placeholderData: (previous) => previous,
   });
-  const writable = me.role !== "VIEWER";
-  function edit(contact: ContactRecord | null) {
-    setEditing(contact);
-    setName(contact?.name ?? "");
-    setPhone(contact?.phone ?? "");
-    setEmail(contact?.email ?? "");
-    setCompany(contact?.company ?? "");
-    setTags(contact?.tags.join(", ") ?? "");
-    setNotes(contact?.notes ?? "");
-    setShowForm(true);
-    setError("");
-  }
-  async function action(fn: () => Promise<unknown>, message: string) {
-    setBusy(true);
-    setError("");
-    try {
-      await fn();
-      await client.invalidateQueries({ queryKey: ["contacts"] });
-      setNotice(message);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Request failed");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { data } = contacts;
+  const add = writable && (
+    <Button onClick={() => setOpen("new")}>
+      <Plus aria-hidden size={18} />
+      Add contact
+    </Button>
+  );
   return (
     <>
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Contacts</h1>
-          <p className="mt-2 text-slate-500">
-            Keep every customer relationship in context.
-          </p>
-        </div>
-        {writable && (
-          <Button onClick={() => edit(null)}>
-            <Plus size={17} />
-            Add contact
-          </Button>
-        )}
-      </div>
-      {(error || contacts.error) && (
-        <Alert>{error || contacts.error?.message}</Alert>
-      )}
-      {notice && (
-        <p role="status" className="my-4 text-sm text-green-700">
-          {notice}
-        </p>
-      )}
-      {showForm && (
-        <Card className="mb-6">
-          <h2 className="mb-5 text-lg font-semibold">
-            {editing ? "Edit contact" : "New contact"}
-          </h2>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void action(async () => {
-                const data = {
-                  name,
-                  email: email || undefined,
-                  company,
-                  tags: tags
-                    .split(",")
-                    .map((t) => t.trim())
-                    .filter(Boolean),
-                  notes,
-                };
-                if (editing)
-                  await api(`/contacts/${editing.id}`, {
-                    method: "PATCH",
-                    body: JSON.stringify({ ...data, email: email || null }),
-                  });
-                else await post("/contacts", { ...data, phone });
-                setShowForm(false);
-              }, "Contact saved.");
-            }}
-            className="grid gap-4 sm:grid-cols-2"
-          >
-            <div>
-              <label htmlFor="contact-name">Name</label>
-              <Input
-                id="contact-name"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="contact-phone">Phone (E.164)</label>
-              <Input
-                id="contact-phone"
-                type="tel"
-                required
-                placeholder="+919876543210"
-                value={phone}
-                disabled={!!editing}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="contact-email">Email</label>
-              <Input
-                id="contact-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="company">Company</label>
-              <Input
-                id="company"
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="tags">Tags (comma separated)</label>
-              <Input
-                id="tags"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor="contact-notes">Notes</label>
-              <Input
-                id="contact-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-              />
-            </div>
-            <p className="text-xs text-slate-500 sm:col-span-2">
-              Adding a contact does not record marketing consent.
-            </p>
-            <div className="flex gap-3">
-              <Button disabled={busy}>Save contact</Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowForm(false)}
-              >
-                Cancel
-              </Button>
-            </div>
-          </form>
-        </Card>
+      <PageHeader title="Contacts" action={add}>
+        Everyone who writes to your number is added here by itself.
+      </PageHeader>
+      {contacts.error && (
+        <Alert className="mb-6">{contacts.error.message}</Alert>
       )}
       <Card>
-        <div className="mb-6 flex max-w-md items-center gap-3">
-          <Search size={18} className="text-slate-400" />
-          <Input
-            aria-label="Search contacts"
-            placeholder="Search name, phone or email…"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <SearchBox
+            label="Search contacts"
+            placeholder="Search by name, number or email"
+            className="w-full sm:max-w-sm"
+            value={typed}
+            onChange={(value) => {
+              setTyped(value);
               setPage(1);
             }}
           />
-        </div>
-        {contacts.isPending ? (
-          <p role="status">Loading contacts…</p>
-        ) : contacts.data?.total === 0 ? (
-          <div className="py-14 text-center">
-            <Users className="mx-auto mb-4 text-slate-300" size={38} />
-            <h2 className="font-semibold">
-              Your customer directory starts here
-            </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              Add a contact or simulate a customer message in the inbox.
+          {data && (
+            <p className="text-sm text-muted">
+              {count(data.total)} {data.total === 1 ? "contact" : "contacts"}
             </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="pb-4">Contact</th>
-                  <th className="pb-4">Tags</th>
-                  <th className="pb-4">Consent</th>
-                  <th className="pb-4">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {contacts.data?.items.map((c) => (
-                  <tr
-                    key={c.id}
-                    className="border-b border-slate-100 dark:border-slate-800"
-                  >
-                    <td className="py-5 pr-5">
-                      <p className="font-semibold">{c.name}</p>
-                      <p className="mt-1 text-slate-500">{c.phone}</p>
-                      <p className="text-xs text-slate-500">{c.email}</p>
-                    </td>
-                    <td>
-                      {c.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="mr-2 rounded bg-blue-50 px-2 py-1 text-xs text-blue-700"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </td>
-                    <td>
+          )}
+        </div>
+        {contacts.isPending && <Loading label="Loading contacts" />}
+        {data?.total === 0 &&
+          (search ? (
+            <Empty icon={<ContactRound size={26} />} title="Nobody found">
+              Try another name, or a part of the number.
+            </Empty>
+          ) : (
+            <Empty
+              icon={<ContactRound size={26} />}
+              title="No contacts yet"
+              action={add}
+            >
+              They appear when customers write to you. You can also add someone
+              yourself.
+            </Empty>
+          ))}
+        {!!data?.items.length && (
+          <Table label="Contacts" head={["Contact", "Tags", "Offers", ""]}>
+            {data.items.map((contact) => (
+              <Row key={contact.id}>
+                <Cell>
+                  <div className="flex items-center gap-3">
+                    <Avatar name={contact.name} />
+                    <div className="min-w-0">
+                      <p className="font-semibold wrap-anywhere">
+                        {contact.name}
+                      </p>
+                      <p className="text-muted">{contact.phone}</p>
+                    </div>
+                  </div>
+                </Cell>
+                <Cell
+                  label="Tags"
+                  className={contact.tags.length ? "" : "max-md:hidden"}
+                >
+                  <div className="flex flex-wrap gap-1.5">
+                    {contact.tags.map((tag) => (
                       <span
-                        className={
-                          c.optedOutAt
-                            ? "text-red-600"
-                            : c.optedInAt
-                              ? "text-green-600"
-                              : "text-slate-500"
-                        }
+                        key={tag}
+                        className="rounded-full bg-tint px-2.5 py-1 text-xs font-semibold text-link"
                       >
-                        {c.optedOutAt
-                          ? "Opted out"
-                          : c.optedInAt
-                            ? "Opted in"
-                            : "Not recorded"}
+                        {tag}
                       </span>
-                    </td>
-                    <td>
-                      {writable && (
-                        <div className="flex gap-1">
-                          <Button variant="ghost" onClick={() => edit(c)}>
-                            Edit
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            onClick={() => {
-                              const source = prompt(
-                                "Record consent evidence/source (only if this person actually opted in), or type OPT OUT to suppress messages:",
-                              );
-                              if (!source) return;
-                              void action(
-                                () =>
-                                  post(`/contacts/${c.id}/consent`, {
-                                    optedIn: source !== "OPT OUT",
-                                    source,
-                                  }),
-                                "Consent updated.",
-                              );
-                            }}
-                          >
-                            Consent
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  `Archive ${c.name}? Their history will be retained, and future sends suppressed.`,
-                                )
-                              )
-                                void action(
-                                  () =>
-                                    api(`/contacts/${c.id}`, {
-                                      method: "DELETE",
-                                    }),
-                                  "Contact archived.",
-                                );
-                            }}
-                          >
-                            Archive
-                          </Button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    ))}
+                  </div>
+                </Cell>
+                <Cell label="Offers">
+                  {contact.optedOutAt ? (
+                    <Status tone="bad">No more messages</Status>
+                  ) : contact.optedInAt ? (
+                    <Status tone="good">Agreed</Status>
+                  ) : (
+                    <Status tone="plain">Not asked</Status>
+                  )}
+                </Cell>
+                <Cell>
+                  <div className="flex gap-2 md:justify-end">
+                    {contact.conversation && (
+                      <Button asChild variant="outline" size="small">
+                        <Link
+                          href={`/dashboard/inbox?chat=${contact.conversation.id}`}
+                        >
+                          Open chat
+                        </Link>
+                      </Button>
+                    )}
+                    {writable && (
+                      <Button
+                        variant="outline"
+                        size="small"
+                        aria-label={`Edit ${contact.name}`}
+                        onClick={() => setOpen(contact)}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                  </div>
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+        {data && data.total > data.limit && (
+          <div className="mt-6">
+            <Pager
+              page={page}
+              setPage={setPage}
+              hasNext={page * data.limit < data.total}
+            />
           </div>
         )}
-        <div className="mt-6 flex items-center justify-between">
-          <p className="text-xs text-slate-500">
-            {contacts.data?.total ?? 0} contacts · Page {page}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!contacts.data || page * 25 >= contacts.data.total}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
       </Card>
+      {open && (
+        <ContactForm
+          contact={open === "new" ? null : open}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </>
   );
 }

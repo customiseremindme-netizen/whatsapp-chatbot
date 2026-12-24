@@ -15,3 +15,27 @@ export function requireActive(expiresAt: Date, revokedAt: Date | null) {
   if (revokedAt || expiresAt <= new Date())
     throw new UnauthorizedException("Session expired");
 }
+/** A name people recognise in their list of devices, for example "Chrome on Android". */
+export function deviceName(userAgent: unknown) {
+  if (typeof userAgent !== "string" || !userAgent) return "Unknown device";
+  const pick = (names: Array<[RegExp, string]>) =>
+    names.find(([pattern]) => pattern.test(userAgent))?.[1];
+  const browser = pick([
+      [/Edg(e|A|iOS)?\//, "Edge"],
+      [/OPR\/|Opera/, "Opera"],
+      [/SamsungBrowser\//, "Samsung Internet"],
+      [/Firefox\/|FxiOS\//, "Firefox"],
+      [/Chrome\/|CriOS\//, "Chrome"],
+      [/Safari\//, "Safari"],
+    ]),
+    system = pick([
+      [/iPhone/, "iPhone"],
+      [/iPad/, "iPad"],
+      [/Android/, "Android"],
+      [/Windows/, "Windows"],
+      [/CrOS/, "Chromebook"],
+      [/Macintosh|Mac OS/, "Mac"],
+      [/Linux/, "Linux"],
+    ]);
+  return browser && system ? `${browser} on ${system}` : "Unknown device";
+}

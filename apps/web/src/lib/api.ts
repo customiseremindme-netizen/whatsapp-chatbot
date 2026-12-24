@@ -2,6 +2,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Set when the page has to do something about it, for example TWO_STEP_REQUIRED. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -18,22 +20,28 @@ let refreshing: Promise<Response> | null = null;
 export async function api<T>(
   path: string,
   options: RequestInit = {},
-  retry = true,
 ): Promise<T> {
-  const send = () =>
-    fetch(`/api/v1${path}`, {
-      ...options,
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRF-Token": csrf(),
-        ...options.headers,
-      },
-    });
+  const send = async () => {
+    try {
+      return await fetch(`/api/v1${path}`, {
+        ...options,
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrf(),
+          ...options.headers,
+        },
+      });
+    } catch {
+      throw new ApiError(
+        "There is no connection. Check your internet and try again.",
+        0,
+      );
+    }
+  };
   let response = await send();
   if (
     response.status === 401 &&
-    retry &&
     !path.startsWith("/auth/login") &&
     !path.startsWith("/auth/register")
   ) {
@@ -44,16 +52,22 @@ export async function api<T>(
     }).finally(() => {
       refreshing = null;
     });
-    if ((await refreshing).ok) response = await send();
+    const { ok, status } = await refreshing;
+    // 409: another open tab renewed the session a moment ago, so its cookies work here too.
+    if (ok || status === 409) response = await send();
   }
-  const data: unknown = await response.json();
+  const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
-    const body = data as { error?: string | { message?: string | string[] } };
-    const error =
-      typeof body.error === "string" ? body.error : body.error?.message;
+    const { error } = (data ?? {}) as {
+      error?: string | { message?: string | string[]; code?: string };
+    };
+    const text = typeof error === "string" ? error : error?.message;
     throw new ApiError(
-      Array.isArray(error) ? error.join(", ") : (error ?? "Request failed"),
+      Array.isArray(text)
+        ? text.join(". ")
+        : (text ?? "Something went wrong. Try again in a minute."),
       response.status,
+      typeof error === "string" ? undefined : error?.code,
     );
   }
   return data as T;

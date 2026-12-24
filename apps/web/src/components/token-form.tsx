@@ -1,106 +1,143 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Card, Input, Button, Alert } from "@portalflow/ui";
-import { post } from "../lib/api";
-export function TokenForm({
-  mode,
-}: {
-  mode: "verify-email" | "reset-password" | "accept-invitation";
-}) {
-  const [token, setToken] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
-  const [busy, setBusy] = useState(false);
+import { useRouter } from "next/navigation";
+import { CircleCheck } from "lucide-react";
+import { Alert, Button, Notice } from "@portalflow/ui";
+import { ApiError, post } from "../lib/api";
+import { message } from "../lib/format";
+import { AuthFrame, PasswordField } from "./auth-frame";
+/** The pages that a link in an email opens. The link carries a one-time token. */
+type Mode = "verify-email" | "reset-password" | "accept-invitation";
+const words: Record<
+  Mode,
+  { title: string; text: string; action: string; done: string }
+> = {
+  "verify-email": {
+    title: "Confirm your email",
+    text: "One press, and your account can invite team members and receive important notices.",
+    action: "Confirm my email",
+    done: "Your email is confirmed",
+  },
+  "reset-password": {
+    title: "Choose a new password",
+    text: "You will be signed out on every device, so only you can sign in again.",
+    action: "Save my new password",
+    done: "Your new password is saved",
+  },
+  "accept-invitation": {
+    title: "Join your team",
+    text: "You need an account with the email address that received the invitation.",
+    action: "Join the team",
+    done: "You are in",
+  },
+};
+export function TokenForm({ mode }: { mode: Mode }) {
+  const router = useRouter();
+  const [token, setToken] = useState<string | null>(null),
+    [password, setPassword] = useState(""),
+    [error, setError] = useState<unknown>(null),
+    [done, setDone] = useState(false),
+    [busy, setBusy] = useState(false);
+  const { title, text, action, done: finished } = words[mode];
   useEffect(() => {
     setToken(new URLSearchParams(location.hash.slice(1)).get("token") ?? "");
+    // The token must not stay in the address bar or the browser history.
     history.replaceState(null, "", location.pathname);
   }, []);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
     setBusy(true);
-    setError("");
+    setError(null);
     try {
+      if (mode === "accept-invitation") {
+        const { tenantId } = await post<{ tenantId: string }>(
+          "/tenants/invitations/accept",
+          { token },
+        );
+        await post("/tenants/switch", { tenantId });
+        return router.replace("/dashboard");
+      }
       await post(
-        mode === "accept-invitation"
-          ? "/tenants/invitations/accept"
-          : `/auth/${mode}`,
-        { token, ...(mode === "reset-password" ? { password } : {}) },
+        `/auth/${mode}`,
+        mode === "reset-password" ? { token, password } : { token },
       );
       setDone(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Request failed");
-    } finally {
-      setBusy(false);
+      setError(e);
     }
+    setBusy(false);
   }
+  if (done)
+    return (
+      <AuthFrame title={finished}>
+        <CircleCheck aria-hidden size={40} className="mb-5 text-good" />
+        <Button asChild size="large" className="w-full">
+          <Link href={mode === "reset-password" ? "/login" : "/dashboard"}>
+            {mode === "reset-password" ? "Sign in" : "Open my workspace"}
+          </Link>
+        </Button>
+      </AuthFrame>
+    );
+  if (token === "")
+    return (
+      <AuthFrame title="This link is not complete">
+        <p className="leading-relaxed text-muted">
+          Open the link from the email again. If that does not help, ask for a
+          new email.
+        </p>
+        <Button asChild className="mt-6">
+          <Link href="/login">Go to sign in</Link>
+        </Button>
+      </AuthFrame>
+    );
+  const signedOut = error instanceof ApiError && error.status === 401;
   return (
-    <main className="mx-auto max-w-lg px-6 py-24">
-      <Card>
-        <h1 className="mb-6 text-2xl font-bold">
-          {mode === "verify-email"
-            ? "Verify your email"
-            : mode === "reset-password"
-              ? "Set a new password"
-              : "Join your team"}
-        </h1>
-        {done ? (
-          <p role="status">
-            Done.{" "}
-            <Link
-              className="text-blue-600"
-              href={mode === "reset-password" ? "/login" : "/dashboard"}
-            >
-              Continue →
-            </Link>
-          </p>
-        ) : (
-          <form onSubmit={submit} className="space-y-4">
-            {mode === "accept-invitation" && (
-              <p className="text-sm">
-                Sign in with the invited email and verify it before accepting.
-                Keep this page open while you{" "}
+    <AuthFrame title={title} text={text}>
+      <form onSubmit={submit} className="space-y-5">
+        {mode === "reset-password" && (
+          <PasswordField
+            fresh
+            required
+            label="New password"
+            minLength={12}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        )}
+        {signedOut ? (
+          <Notice>
+            Sign in first, then come back to this page and press the button
+            again.
+            <span className="mt-2 flex flex-wrap gap-x-5">
+              {[
+                ["/login", "Sign in"],
+                ["/register", "Create an account"],
+              ].map(([href, label]) => (
                 <a
-                  href="/login"
+                  key={href}
+                  href={href}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-blue-600"
+                  className="flex min-h-11 items-center font-semibold text-link underline underline-offset-4"
                 >
-                  sign in
+                  {label}
                 </a>
-                .
-              </p>
-            )}
-            {mode === "reset-password" && (
-              <>
-                <label htmlFor="new-password">
-                  New password (12+ characters)
-                </label>
-                <Input
-                  id="new-password"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={12}
-                  maxLength={128}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </>
-            )}
-            {!token && (
-              <Alert>
-                This link is missing its token. Request a new email.
-              </Alert>
-            )}
-            {error && <Alert>{error}</Alert>}
-            <Button disabled={!token || busy}>
-              {busy ? "Working…" : "Confirm"}
-            </Button>
-          </form>
+              ))}
+            </span>
+          </Notice>
+        ) : (
+          !!error && <Alert>{message(error)}</Alert>
         )}
-      </Card>
-    </main>
+        <Button
+          size="large"
+          className="w-full"
+          disabled={!token}
+          loading={busy}
+        >
+          {action}
+        </Button>
+      </form>
+    </AuthFrame>
   );
 }

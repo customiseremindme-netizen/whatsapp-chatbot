@@ -1,126 +1,192 @@
 "use client";
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PageResult } from "@portalflow/shared";
-import { Card, Alert, Button } from "@portalflow/ui";
-import { api } from "../../../lib/api";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { Target } from "lucide-react";
+import {
+  leadStatuses,
+  type LeadPage,
+  type LeadStatus,
+} from "@portalflow/shared";
+import {
+  Alert,
+  Button,
+  Card,
+  Cell,
+  Empty,
+  Loading,
+  PageHeader,
+  Row,
+  Select,
+  Table,
+} from "@portalflow/ui";
+import { Avatar } from "../../../components/avatar";
+import { Chips, SearchBox, useSettled } from "../../../components/filters";
+import { Pager, useAction } from "../../../components/parts";
 import { useIdentity } from "../../../components/workspace";
-type Lead = {
-  id: string;
-  status: string;
-  values: Record<string, string>;
-  contact: { name: string; phone: string };
-  createdAt: string;
-};
+import { api } from "../../../lib/api";
+import { when } from "../../../lib/format";
+import { answerLabel, leadStages } from "../../../lib/labels";
 export default function Leads() {
   const me = useIdentity(),
-    client = useQueryClient();
+    { busy, run, problem } = useAction("leads", "overview");
   const [page, setPage] = useState(1),
-    [error, setError] = useState("");
+    [stage, setStage] = useState<LeadStatus | "">(""),
+    [typed, setTyped] = useState("");
+  const search = useSettled(typed.trim());
   const leads = useQuery({
-    queryKey: ["leads", me.tenant.id, page],
-    queryFn: () => api<PageResult<Lead>>(`/leads?page=${page}`),
+    queryKey: ["leads", me.tenant.id, page, stage, search],
+    queryFn: () =>
+      api<LeadPage>(
+        `/leads?page=${page}&search=${encodeURIComponent(search)}${stage ? `&status=${stage}` : ""}`,
+      ),
+    placeholderData: (previous) => previous,
   });
+  const { data } = leads,
+    stages = data?.stages ?? {},
+    all = Object.values(stages).reduce((sum, amount) => sum + amount, 0);
   return (
     <>
-      <h1 className="text-3xl font-bold">Leads</h1>
-      <p className="mb-8 mt-3 text-slate-500">
-        Customer details captured by your published workflows.
-      </p>
-      {(error || leads.error) && <Alert>{error || leads.error?.message}</Alert>}
+      <PageHeader title="Leads">
+        People who gave your chatbot their details. Move each one on as you
+        talk to them.
+      </PageHeader>
+      {(problem || leads.error) && (
+        <div className="mb-6">
+          {problem || <Alert>{leads.error?.message}</Alert>}
+        </div>
+      )}
       <Card>
-        {leads.isPending && <p role="status">Loading leads…</p>}
-        {leads.data?.total === 0 && (
-          <p className="py-12 text-center text-slate-500">
-            No leads yet. Add a Create lead node to a published flow.
-          </p>
+        {leads.isPending && <Loading label="Loading leads" />}
+        {data && !all && (
+          <Empty
+            icon={<Target size={26} />}
+            title="No leads yet"
+            action={
+              <Button asChild variant="outline">
+                <Link href="/dashboard/bots">Open my chatbots</Link>
+              </Button>
+            }
+          >
+            The step “Save the lead” in your chatbot puts a customer and their
+            answers on this page.
+          </Empty>
         )}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th className="pb-4">Contact</th>
-                <th className="pb-4">Captured details</th>
-                <th className="pb-4">Stage</th>
-              </tr>
-            </thead>
-            <tbody>
-              {leads.data?.items.map((lead) => (
-                <tr
-                  key={lead.id}
-                  className="border-t border-slate-100 dark:border-slate-800"
-                >
-                  <td className="py-5 pr-6">
-                    <p className="font-semibold">{lead.contact.name}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {lead.contact.phone}
-                    </p>
-                  </td>
-                  <td className="max-w-md py-4 pr-5">
-                    {Object.entries(lead.values).map(([key, value]) => (
-                      <p key={key} className="break-words text-xs">
-                        <span className="font-semibold">{key}: </span>
-                        {value}
+        {all > 0 && (
+          <div className="mb-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <Chips
+              label="Stage"
+              className="max-sm:-mx-5 max-sm:px-5"
+              value={stage}
+              options={[
+                ["", "All", all] as const,
+                ...leadStatuses
+                  .filter((id) => stages[id] || id === stage)
+                  .map((id) => [id, leadStages[id], stages[id] ?? 0] as const),
+              ]}
+              onChange={(id) => {
+                setStage(id);
+                setPage(1);
+              }}
+            />
+            <SearchBox
+              label="Search leads"
+              placeholder="Search by name or number"
+              className="sm:max-w-xs xl:w-64"
+              value={typed}
+              onChange={(value) => {
+                setTyped(value);
+                setPage(1);
+              }}
+            />
+          </div>
+        )}
+        {all > 0 && data?.total === 0 && (
+          <Empty icon={<Target size={26} />} title="Nothing here">
+            {search
+              ? "No lead matches your search."
+              : "No lead is at this stage."}
+          </Empty>
+        )}
+        {!!data?.items.length && (
+          <Table
+            label="Leads"
+            head={["Customer", "What they told your chatbot", "Stage", ""]}
+          >
+            {data.items.map((lead) => (
+              <Row key={lead.id}>
+                <Cell className="md:align-top">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={lead.contact.name} />
+                    <div className="min-w-0">
+                      <p className="font-semibold wrap-anywhere">
+                        {lead.contact.name}
                       </p>
+                      <p className="text-muted">{lead.contact.phone}</p>
+                      <p className="text-xs text-muted">
+                        {when(lead.createdAt, me.tenant.timezone)}
+                      </p>
+                    </div>
+                  </div>
+                </Cell>
+                <Cell className="max-w-md md:align-top">
+                  <dl className="space-y-1.5">
+                    {Object.entries(lead.values).map(([name, value]) => (
+                      <div key={name}>
+                        <dt className="inline text-muted">
+                          {answerLabel(name)}:{" "}
+                        </dt>
+                        <dd className="inline font-medium wrap-anywhere">
+                          {String(value)}
+                        </dd>
+                      </div>
                     ))}
-                  </td>
-                  <td>
-                    <select
-                      aria-label={`Lead stage for ${lead.contact.name}`}
-                      className="input text-xs"
-                      value={lead.status}
-                      disabled={me.role === "VIEWER"}
-                      onChange={async (e) => {
-                        try {
-                          await api(`/leads/${lead.id}`, {
-                            method: "PATCH",
-                            body: JSON.stringify({ status: e.target.value }),
-                          });
-                          await client.invalidateQueries({
-                            queryKey: ["leads"],
-                          });
-                        } catch (e) {
-                          setError(
-                            e instanceof Error ? e.message : "Update failed",
-                          );
-                        }
-                      }}
-                    >
-                      {[
-                        "NEW",
-                        "CONTACTED",
-                        "QUALIFIED",
-                        "QUOTATION_SENT",
-                        "FOLLOW_UP",
-                        "WON",
-                        "LOST",
-                      ].map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="mt-5 flex justify-between">
-          <Button
-            variant="outline"
-            disabled={page === 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            Previous
-          </Button>
-          <span className="pt-3 text-xs">{leads.data?.total ?? 0} leads</span>
-          <Button
-            variant="outline"
-            disabled={!leads.data || page * 25 >= leads.data.total}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </Button>
-        </div>
+                  </dl>
+                </Cell>
+                <Cell className="md:align-top">
+                  <Select
+                    aria-label={`Lead stage for ${lead.contact.name}`}
+                    className="md:min-w-40"
+                    value={lead.status}
+                    disabled={me.role === "VIEWER" || busy}
+                    onChange={(event) => {
+                      const status = event.target.value as LeadStatus;
+                      void run(async () => {
+                        await api(`/leads/${lead.id}`, {
+                          method: "PATCH",
+                          body: JSON.stringify({ status }),
+                        });
+                        return `${lead.contact.name} is now at “${leadStages[status]}”.`;
+                      });
+                    }}
+                  >
+                    {leadStatuses.map((id) => (
+                      <option key={id} value={id}>
+                        {leadStages[id]}
+                      </option>
+                    ))}
+                  </Select>
+                </Cell>
+                <Cell className="md:text-right md:align-top">
+                  <Button asChild variant="outline" size="small">
+                    <Link href={`/dashboard/inbox?chat=${lead.conversationId}`}>
+                      Open chat
+                    </Link>
+                  </Button>
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+        {data && data.total > data.limit && (
+          <div className="mt-6">
+            <Pager
+              page={page}
+              setPage={setPage}
+              hasNext={page * data.limit < data.total}
+            />
+          </div>
+        )}
       </Card>
     </>
   );

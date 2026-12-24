@@ -15,6 +15,22 @@ export const nodeKinds = [
   "end",
 ] as const;
 export type NodeKind = (typeof nodeKinds)[number];
+/** What an owner sees in place of the short codes. */
+export const stepNames: Record<NodeKind, string> = {
+  start: "Start",
+  text: "Send a message",
+  ask: "Ask a question",
+  buttons: "Show buttons",
+  list: "Show a list",
+  delay: "Wait",
+  condition: "Check an answer",
+  set_variable: "Remember a value",
+  apply_tag: "Add a tag",
+  remove_tag: "Remove a tag",
+  create_lead: "Save the lead",
+  handoff: "Pass to my team",
+  end: "End",
+};
 const key = z
   .string()
   .regex(/^[a-zA-Z][a-zA-Z0-9_]{0,49}$/)
@@ -76,67 +92,75 @@ export const flowSchema = z
   .strict();
 export type Flow = z.infer<typeof flowSchema>;
 export type FlowNode = Flow["nodes"][number];
-export function validateFlow(input: unknown): string[] {
+/** The name that the owner gave a step, or what the step does. */
+export const stepName = ({ type, data }: Pick<FlowNode, "type" | "data">) =>
+  !data.label || data.label === type.replaceAll("_", " ")
+    ? stepNames[type]
+    : data.label;
+export interface FlowProblem {
+  text: string;
+  /** The step to open. Missing when the problem is about the whole chatbot. */
+  nodeId?: string;
+}
+/** Everything that has to be corrected before a chatbot can answer customers. */
+export function flowProblems(input: unknown): FlowProblem[] {
   const parsed = flowSchema.safeParse(input);
   if (!parsed.success)
-    return parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+    return parsed.error.issues.map((i) => ({
+      text: `${i.path.join(".")}: ${i.message}`,
+    }));
   const flow = parsed.data,
-    errors: string[] = [],
+    problems: FlowProblem[] = [],
+    add = (text: string, nodeId?: string) => problems.push({ text, nodeId }),
     ids = new Set(flow.nodes.map((n) => n.id));
-  if (ids.size !== flow.nodes.length) errors.push("Node IDs must be unique");
+  if (ids.size !== flow.nodes.length) add("Two steps have the same ID.");
   if (new Set(flow.edges.map((e) => e.id)).size !== flow.edges.length)
-    errors.push("Edge IDs must be unique");
+    add("Two connections have the same ID.");
   const starts = flow.nodes.filter((n) => n.type === "start");
-  if (starts.length !== 1) errors.push("Exactly one Start node is required");
+  if (starts.length !== 1) add("A chatbot needs exactly one Start step.");
   for (const edge of flow.edges) {
     if (!ids.has(edge.source) || !ids.has(edge.target))
-      errors.push(`Edge ${edge.id} references a missing node`);
-    if (edge.source === edge.target) errors.push("Self loops are not allowed");
+      add("A connection leads to a step that is gone.");
+    if (edge.source === edge.target)
+      add("A step cannot connect to itself.", edge.source);
   }
-  for (const node of flow.nodes) {
-    const outgoing = flow.edges.filter((e) => e.source === node.id),
-      incoming = flow.edges.filter((e) => e.target === node.id);
-    if (node.type === "start" && incoming.length)
-      errors.push("Start cannot have incoming connections");
+  for (const { id, type, data } of flow.nodes) {
+    const outgoing = flow.edges.filter((e) => e.source === id),
+      most = type === "buttons" ? 3 : 10;
+    if (type === "start" && flow.edges.some((e) => e.target === id))
+      add("No step can lead back to Start.", id);
+    if (type === "start" && data.trigger === "keyword" && !data.value.trim())
+      add("Type the word that starts this chatbot.", id);
+    if (["text", "ask", "buttons", "list"].includes(type) && !data.text.trim())
+      add("Write the message.", id);
+    if (["buttons", "list"].includes(type) && data.text.length > 1024)
+      add("WhatsApp allows up to 1,024 characters with choices.", id);
     if (
-      node.type === "start" &&
-      node.data.trigger === "keyword" &&
-      !node.data.value.trim()
+      ["ask", "buttons", "list", "condition", "set_variable"].includes(type) &&
+      !key.safeParse(data.variable).success
     )
-      errors.push("Keyword trigger needs a keyword");
+      add(
+        type === "condition"
+          ? "Pick the answer to check."
+          : "Give the answer a short name without spaces, such as city.",
+        id,
+      );
     if (
-      ["text", "ask", "buttons", "list"].includes(node.type) &&
-      !node.data.text.trim()
+      ["apply_tag", "remove_tag"].includes(type) &&
+      (!data.value.trim() || data.value.length > 40)
     )
-      errors.push(`${node.id}: message text is required`);
-    if (
-      ["ask", "buttons", "list", "condition", "set_variable"].includes(
-        node.type,
-      ) &&
-      !key.safeParse(node.data.variable).success
-    )
-      errors.push(`${node.id}: use a valid variable name`);
-    if (
-      ["apply_tag", "remove_tag"].includes(node.type) &&
-      (!node.data.value.trim() || node.data.value.length > 40)
-    )
-      errors.push(`${node.id}: a tag of 1–40 characters is required`);
-    if (["buttons", "list"].includes(node.type)) {
-      const options = node.data.options;
-      if (
-        options.length < 1 ||
-        options.length > (node.type === "buttons" ? 3 : 10)
-      )
-        errors.push(
-          `${node.id}: provide 1–${node.type === "buttons" ? 3 : 10} options`,
-        );
+      add("Type a tag of up to 40 characters.", id);
+    if (["buttons", "list"].includes(type)) {
+      const { options } = data;
+      if (options.length < 1 || options.length > most)
+        add(`Add 1 to ${most} choices.`, id);
       if (new Set(options.map((o) => o.id)).size !== options.length)
-        errors.push(`${node.id}: option IDs must be unique`);
+        add("Two choices have the same ID.", id);
       if (
         new Set(options.map((o) => o.title.toLowerCase())).size !==
         options.length
       )
-        errors.push(`${node.id}: option titles must be unique`);
+        add("Give every choice a different name.", id);
       if (
         outgoing.length !== options.length ||
         options.some(
@@ -145,29 +169,24 @@ export function validateFlow(input: unknown): string[] {
               .length !== 1,
         )
       )
-        errors.push(`${node.id}: connect exactly one branch per option`);
-    } else if (node.type === "condition") {
+        add("Connect every choice to its next step.", id);
+    } else if (type === "condition") {
       if (
         outgoing.length !== 2 ||
         !outgoing.some((e) => e.sourceHandle === "true") ||
         !outgoing.some((e) => e.sourceHandle === "false")
       )
-        errors.push(`${node.id}: connect both true and false branches`);
-    } else if (["end", "handoff"].includes(node.type)) {
-      if (outgoing.length)
-        errors.push(
-          `${node.id}: terminal nodes cannot have outgoing connections`,
-        );
+        add("Connect both Yes and No to a next step.", id);
+    } else if (["end", "handoff"].includes(type)) {
+      if (outgoing.length) add("Nothing can follow this step.", id);
     } else if (outgoing.length !== 1 || outgoing.some((e) => e.sourceHandle))
-      errors.push(
-        `${node.id}: exactly one default outgoing connection is required`,
-      );
+      add("Connect this step to one next step.", id);
   }
   const visiting = new Set<string>(),
     visited = new Set<string>();
   function visit(id: string) {
     if (visiting.has(id)) {
-      errors.push("Cycles are not allowed");
+      add("The steps go round in a circle.", id);
       return;
     }
     if (visited.has(id)) return;
@@ -178,10 +197,32 @@ export function validateFlow(input: unknown): string[] {
     visited.add(id);
   }
   if (starts[0]) visit(starts[0].id);
-  if (visited.size !== ids.size)
-    errors.push("All nodes must be reachable from Start");
-  return [...new Set(errors)];
+  for (const { id } of flow.nodes)
+    if (starts[0] && !visited.has(id))
+      add("No step leads here. Connect it or delete it.", id);
+  return problems;
 }
+/** The same as sentences that name the step. An empty list means the chatbot is ready. */
+export function validateFlow(input: unknown): string[] {
+  const { data } = flowSchema.safeParse(input);
+  return [
+    ...new Set(
+      flowProblems(input).map(({ text, nodeId }) => {
+        const node = data?.nodes.find((n) => n.id === nodeId);
+        return node ? `${stepName(node)}: ${text}` : text;
+      }),
+    ),
+  ];
+}
+/** The step that follows, or the one on the Yes or No side of a check. */
+export const nextNode = (flow: Flow, id: string, branch?: boolean) =>
+  flow.edges.find(
+    (e) =>
+      e.source === id &&
+      (branch === undefined
+        ? !e.sourceHandle
+        : e.sourceHandle === String(branch)),
+  )?.target;
 export function condition(
   value: string | undefined,
   operator: FlowNode["data"]["operator"],
@@ -205,6 +246,40 @@ export function condition(
       return (value ?? "").toLowerCase() === expected.toLowerCase();
   }
 }
+/**
+ * What a check compares with. For a choice it keeps the ID, so renaming the choice cannot break
+ * the check. The saved answer is the title, because that is what people read later.
+ */
+export function expectedValue(
+  flow: Flow,
+  { variable, value }: FlowNode["data"],
+  variables: Record<string, string>,
+) {
+  const choice = flow.nodes
+    .filter(
+      (n) =>
+        ["buttons", "list"].includes(n.type) && n.data.variable === variable,
+    )
+    .flatMap((n) => n.data.options)
+    .find((o) => o.id === value);
+  return choice?.title ?? interpolate(value, variables);
+}
+/** Sent when a customer's answer does not fit the question. */
+export const answerHints = {
+  text: "Please type your answer.",
+  number: "Please send a number, for example 50.",
+  email: "Please send a complete email address, for example name@example.com.",
+};
+/** Sent when a customer types something while buttons or a list wait for a choice. */
+export const choiceHint = "Please choose one of the options above.";
+export function validAnswer(kind: FlowNode["data"]["inputKind"], text: string) {
+  const answer = text.trim();
+  return kind === "email"
+    ? z.string().email().max(254).safeParse(answer).success
+    : kind === "number"
+      ? answer !== "" && Number.isFinite(Number(answer)) && Number(answer) >= 0
+      : answer.length > 0;
+}
 export function interpolate(text: string, variables: Record<string, string>) {
   return text
     .replace(/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g, (_match, key: string) =>
@@ -225,7 +300,7 @@ export function makeNode(
     position: { x, y },
     data: {
       options: [],
-      label: type.replaceAll("_", " "),
+      label: stepNames[type],
       text: "",
       variable: "",
       value: "",
@@ -242,28 +317,28 @@ export const quotationFlow: Flow = {
   schemaVersion: 1,
   nodes: [
     makeNode("start", "start", 240, 0),
-    makeNode("welcome", "text", 240, 130, {
+    makeNode("welcome", "text", 240, 170, {
       text: "Welcome! Let’s prepare your quotation.",
     }),
-    makeNode("name", "ask", 240, 260, {
+    makeNode("name", "ask", 240, 340, {
       text: "What is your name?",
       variable: "name",
     }),
-    makeNode("requirement", "ask", 240, 390, {
+    makeNode("requirement", "ask", 240, 510, {
       text: "What do you need?",
       variable: "requirement",
     }),
-    makeNode("quantity", "ask", 240, 520, {
+    makeNode("quantity", "ask", 240, 680, {
       text: "What quantity do you need?",
       variable: "quantity",
       inputKind: "number",
     }),
-    makeNode("lead", "create_lead", 240, 650),
-    makeNode("tag", "apply_tag", 240, 780, { value: "Quotation Lead" }),
-    makeNode("confirm", "text", 240, 910, {
+    makeNode("lead", "create_lead", 240, 850),
+    makeNode("tag", "apply_tag", 240, 1020, { value: "Quotation Lead" }),
+    makeNode("confirm", "text", 240, 1190, {
       text: "Thanks {{name}}. Your request for {{quantity}} × {{requirement}} has been recorded.",
     }),
-    makeNode("end", "end", 240, 1040),
+    makeNode("end", "end", 240, 1360),
   ],
   edges: [
     "start",
@@ -301,115 +376,145 @@ function linearTemplate(nodes: FlowNode[]): Flow {
     })),
   };
 }
-export const flowTemplates: Array<{ name: string; flow: Flow }> = [
+export interface FlowTemplate {
+  id: string;
+  name: string;
+  /** What the chatbot does, in words a customer uses. */
+  summary: string;
+  flow: Flow;
+}
+export const flowTemplates: FlowTemplate[] = [
   {
+    id: "welcome",
     name: "Welcome Bot",
+    summary: "Greets every new customer at once.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("welcome", "text", 240, 150, {
+      makeNode("welcome", "text", 240, 170, {
         text: "Welcome! A teammate will help with your enquiry.",
       }),
-      makeNode("end", "end", 240, 300),
+      makeNode("end", "end", 240, 340),
     ]),
   },
   {
+    id: "leads",
     name: "Lead Generation Bot",
+    summary: "Asks for a name and email, then saves a lead.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("name", "ask", 240, 150, {
+      makeNode("name", "ask", 240, 170, {
         text: "What is your name?",
         variable: "name",
       }),
-      makeNode("email", "ask", 240, 300, {
+      makeNode("email", "ask", 240, 340, {
         text: "What is your email address?",
         variable: "email",
         inputKind: "email",
       }),
-      makeNode("lead", "create_lead", 240, 450),
-      makeNode("thanks", "text", 240, 600, {
+      makeNode("lead", "create_lead", 240, 510),
+      makeNode("thanks", "text", 240, 680, {
         text: "Thanks {{name}}. Your enquiry has been recorded.",
       }),
-      makeNode("end", "end", 240, 750),
+      makeNode("end", "end", 240, 850),
     ]),
   },
   ...[
-    ["Product Enquiry Bot", "product", "Which product interests you?"],
-    ["Service Enquiry Bot", "service", "Which service do you need?"],
-  ].map(([name, variable, text]) => ({
+    ["product", "Product Enquiry Bot", "Which product interests you?"],
+    ["service", "Service Enquiry Bot", "Which service do you need?"],
+  ].map(([variable, name, text]) => ({
+    id: variable!,
     name: name!,
+    summary: `Asks which ${variable} the customer wants, then passes the chat to your team.`,
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("question", "ask", 240, 150, {
+      makeNode("question", "ask", 240, 170, {
         text: text!,
         variable: variable!,
       }),
-      makeNode("lead", "create_lead", 240, 300),
-      makeNode("handoff", "handoff", 240, 450, {
+      makeNode("lead", "create_lead", 240, 340),
+      makeNode("handoff", "handoff", 240, 510, {
         text: "Your enquiry is recorded. A teammate will share verified details.",
       }),
     ]),
   })),
-  { name: "Quotation Request Bot", flow: quotationFlow },
   {
+    id: "quotation",
+    name: "Quotation Request Bot",
+    summary: "Collects the item and quantity, then saves a lead.",
+    flow: quotationFlow,
+  },
+  {
+    id: "orders",
     name: "Order Status Bot",
+    summary: "Asks for the order number, then passes the chat to your team.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("order", "ask", 240, 150, {
+      makeNode("order", "ask", 240, 170, {
         text: "Please share your order number.",
         variable: "order_number",
       }),
-      makeNode("handoff", "handoff", 240, 300, {
+      makeNode("handoff", "handoff", 240, 340, {
         text: "A teammate will check order {{order_number}} and confirm its status.",
       }),
     ]),
   },
   {
+    id: "appointments",
     name: "Appointment Booking Bot",
+    summary: "Notes the preferred date and time for you to confirm.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("date", "ask", 240, 150, {
+      makeNode("date", "ask", 240, 170, {
         text: "What date and time would you prefer?",
         variable: "requested_time",
       }),
-      makeNode("lead", "create_lead", 240, 300),
-      makeNode("handoff", "handoff", 240, 450, {
+      makeNode("lead", "create_lead", 240, 340),
+      makeNode("handoff", "handoff", 240, 510, {
         text: "Your appointment request is recorded. A teammate must confirm availability; it is not yet booked.",
       }),
     ]),
   },
   {
+    id: "questions",
     name: "FAQ Bot",
+    summary: "Notes the question, then passes the chat to your team.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("question", "ask", 240, 150, {
+      makeNode("question", "ask", 240, 170, {
         text: "What would you like to know?",
         variable: "question",
       }),
-      makeNode("handoff", "handoff", 240, 300, {
+      makeNode("handoff", "handoff", 240, 340, {
         text: "A teammate will answer using verified business information.",
       }),
     ]),
   },
   {
+    id: "support",
     name: "Customer Support Bot",
+    summary: "Notes the problem, then passes the chat to your team.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("issue", "ask", 240, 150, {
+      makeNode("issue", "ask", 240, 170, {
         text: "Please describe the issue.",
         variable: "issue",
       }),
-      makeNode("handoff", "handoff", 240, 300, {
+      makeNode("handoff", "handoff", 240, 340, {
         text: "Your support request has been handed to the team.",
       }),
     ]),
   },
   {
+    id: "handoff",
     name: "Human Agent Transfer Bot",
+    summary: "Passes every chat to a person right away.",
     flow: linearTemplate([
       makeNode("start", "start", 240, 0),
-      makeNode("handoff", "handoff", 240, 150, {
+      makeNode("handoff", "handoff", 240, 170, {
         text: "Connecting you with a teammate. Please wait for their reply.",
       }),
     ]),
   },
 ];
+export const findTemplate = (id?: string) =>
+  flowTemplates.find((template) => template.id === id);
