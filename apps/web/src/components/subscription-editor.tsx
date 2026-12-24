@@ -1,16 +1,24 @@
 "use client";
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PlanRecord, SubscriptionSummary } from "@portalflow/shared";
-import { Button, Input, Alert } from "@portalflow/ui";
+import { useQuery } from "@tanstack/react-query";
+import type { PlanRecord, SubscriptionSummary } from "@portalflow/shared";
+import {
+  Alert,
+  Button,
+  Field,
+  Input,
+  Loading,
+  Notice,
+  Select,
+  useConfirm,
+} from "@portalflow/ui";
 import { api, post } from "../lib/api";
-import { count, day, message } from "../lib/format";
-import { Notice } from "./parts";
+import { day } from "../lib/format";
+import { UsageBar, useAction } from "./parts";
+/** The date in the form of a date box, in the time zone of this computer. */
+const dateBox = (value: Date) => value.toLocaleDateString("en-CA");
 export function SubscriptionEditor({ tenantId }: { tenantId: string }) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState("");
-  const client = useQueryClient();
+  const confirm = useConfirm(),
+    { busy, run, problem } = useAction("admin", "subscription", "billing");
   const query = useQuery({
     queryKey: ["admin", "subscription", tenantId],
     queryFn: () =>
@@ -20,159 +28,158 @@ export function SubscriptionEditor({ tenantId }: { tenantId: string }) {
     queryKey: ["admin", "plans"],
     queryFn: () => api<PlanRecord[]>("/admin/plans"),
   });
+  const now = query.data;
+  if (!now || !plans.data)
+    return query.error || plans.error ? (
+      <Alert>{(query.error ?? plans.error)?.message}</Alert>
+    ) : (
+      <Loading label="Loading the plan" />
+    );
   const automatic =
-    !!query.data &&
-    ["RAZORPAY", "MOCK"].includes(query.data.source) &&
-    !query.data.cancelAtPeriodEnd;
+    ["RAZORPAY", "MOCK"].includes(now.source) && !now.cancelAtPeriodEnd;
   return (
-    <div className="space-y-3">
-      {(query.isPending || plans.isPending) && (
-        <p role="status">Loading plan access…</p>
-      )}
-      {(query.error || plans.error || error) && (
-        <Alert>{query.error?.message ?? plans.error?.message ?? error}</Alert>
-      )}
-      {notice && <p role="status">{notice}</p>}
+    <div className="space-y-6">
+      <div className="grid gap-x-8 gap-y-5 rounded-xl bg-page p-5 sm:grid-cols-2">
+        <p className="text-sm sm:col-span-2">
+          Now on <b>{now.planName}</b>
+          {now.expiresAt && `, until ${day(now.expiresAt)}`}.
+        </p>
+        <UsageBar
+          label="Messages this month"
+          used={now.messages.fromPlan}
+          limit={now.limits.messages}
+          critical
+        />
+        <UsageBar
+          label="Contacts"
+          used={now.usage.contacts}
+          limit={now.limits.contacts}
+        />
+        <UsageBar
+          label="Chatbots"
+          used={now.usage.bots}
+          limit={now.limits.bots}
+        />
+        <UsageBar
+          label="Team members"
+          used={now.usage.members}
+          limit={now.limits.members}
+        />
+      </div>
       {automatic && (
         <Notice>
           This client pays automatically. Choosing a different plan here stops
           that payment.{" "}
           <button
             type="button"
-            className="font-semibold text-blue-600"
+            className="cursor-pointer font-semibold text-link underline underline-offset-2"
             disabled={busy}
             onClick={async () => {
               if (
-                !window.confirm(
-                  `Cancel this client’s automatic payment? The plan stays on until the paid period ends.`,
-                )
+                await confirm({
+                  title: "Stop this client’s automatic payment?",
+                  text: "The plan stays on until the paid period ends. Then the client moves to the free plan.",
+                  action: "Stop the payment",
+                  danger: true,
+                })
               )
-                return;
-              setBusy(true);
-              setError("");
-              setNotice("");
-              try {
-                const saved = await post<SubscriptionSummary>(
-                  `/admin/tenants/${tenantId}/cancel-renewal`,
-                );
-                await client.invalidateQueries({ queryKey: ["admin"] });
-                setNotice(
-                  `Automatic payment cancelled. The plan is on until ${day(saved.expiresAt)}.`,
-                );
-              } catch (e) {
-                setError(message(e));
-              } finally {
-                setBusy(false);
-              }
+                await run(async () => {
+                  const saved = await post<SubscriptionSummary>(
+                    `/admin/tenants/${tenantId}/cancel-renewal`,
+                  );
+                  return `Automatic payment cancelled. The plan is on until ${day(saved.expiresAt)}.`;
+                });
             }}
           >
             Cancel automatic payment
           </button>
         </Notice>
       )}
-      {query.data && plans.data && (
-        <form
-          key={query.data.revision}
-          className="grid gap-3 sm:grid-cols-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const values = new FormData(e.currentTarget);
-            setBusy(true);
-            setError("");
-            setNotice("");
-            try {
-              await api(`/admin/tenants/${tenantId}/subscription`, {
+      <form
+        key={now.revision}
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          void run(async () => {
+            const saved = await api<SubscriptionSummary>(
+              `/admin/tenants/${tenantId}/subscription`,
+              {
                 method: "PATCH",
                 body: JSON.stringify({
                   planId: String(values.get("planId")),
                   status: String(values.get("status")),
+                  // The whole last day is included.
                   expiresAt: new Date(
-                    `${values.get("expiresAt")}:00Z`,
+                    `${String(values.get("until"))}T23:59:00`,
                   ).toISOString(),
-                  revision: query.data!.revision,
+                  revision: now.revision,
                   reason: String(values.get("reason")),
                 }),
-              });
-              await client.invalidateQueries({ queryKey: ["admin"] });
-              await client.invalidateQueries({
-                queryKey: ["subscription"],
-              });
-              setNotice("Manual access grant saved. No payment collected.");
-            } catch (e) {
-              setError(message(e));
-            } finally {
-              setBusy(false);
+              },
+            );
+            return `Saved. ${saved.planName} is on until ${day(saved.expiresAt)}, without a payment.`;
+          });
+        }}
+      >
+        <div className="sm:col-span-2">
+          <h3 className="font-bold">Give a plan without payment</h3>
+          <p className="mt-1 text-sm leading-relaxed text-muted">
+            For a trial or a favour. If the client paid you, use Record a
+            payment instead. A plan that is smaller than what the client already
+            uses is refused.
+          </p>
+        </div>
+        <Field label="Access plan">
+          <Select name="planId" required defaultValue={now.planId ?? ""}>
+            <option value="">Choose a plan</option>
+            {plans.data
+              .filter((plan) => !plan.archived || plan.id === now.planId)
+              .map((plan) => (
+                <option key={plan.id} value={plan.id}>
+                  {plan.name}
+                  {plan.archived ? " (not sold any more)" : ""}
+                </option>
+              ))}
+          </Select>
+        </Field>
+        <Field label="Until the end of">
+          <Input
+            name="until"
+            type="date"
+            required
+            min={dateBox(new Date())}
+            defaultValue={dateBox(
+              now.source !== "TRIAL" &&
+                now.expiresAt &&
+                new Date(now.expiresAt) > new Date()
+                ? new Date(now.expiresAt)
+                : new Date(Date.now() + 30 * 86400000),
+            )}
+          />
+        </Field>
+        <Field label="The chatbot">
+          <Select
+            name="status"
+            defaultValue={
+              ["ACTIVE", "PAUSED", "CANCELLED"].includes(now.status)
+                ? now.status
+                : "ACTIVE"
             }
-          }}
-        >
-          <p className="sm:col-span-2 text-sm">
-            Now on {query.data.planName}. Using{" "}
-            {count(query.data.messages.sent)} messages this month,{" "}
-            {count(query.data.usage.contacts)} contacts, {query.data.usage.bots}{" "}
-            chatbots and {query.data.usage.members} team members.
-          </p>
-          <label>
-            Access plan
-            <select
-              className="input"
-              name="planId"
-              aria-label="Access plan"
-              required
-              defaultValue={query.data.planId ?? ""}
-            >
-              <option value="">Choose a plan</option>
-              {plans.data
-                .filter((p) => !p.archived || p.id === query.data?.planId)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                    {p.archived ? " (archived)" : ""}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Access status
-            <select
-              className="input"
-              name="status"
-              aria-label="Access status"
-              defaultValue={
-                ["ACTIVE", "PAUSED", "CANCELLED"].includes(query.data.status)
-                  ? query.data.status
-                  : "ACTIVE"
-              }
-            >
-              <option value="ACTIVE">On</option>
-              <option value="PAUSED">Paused (chatbot off)</option>
-              <option value="CANCELLED">Stopped</option>
-            </select>
-          </label>
-          <label>
-            Access until (UTC)
-            <Input
-              name="expiresAt"
-              type="datetime-local"
-              required
-              defaultValue={(query.data.source !== "TRIAL" &&
-              query.data.expiresAt
-                ? query.data.expiresAt
-                : new Date(Date.now() + 30 * 86400000).toISOString()
-              ).slice(0, 16)}
-            />
-          </label>
-          <label>
-            Assignment reason
-            <Input name="reason" minLength={3} maxLength={500} required />
-          </label>
-          <p className="text-sm text-slate-500 sm:col-span-2">
-            This gives access without taking money. To save money you received,
-            use Record a payment. A plan that is smaller than the client’s
-            current usage is refused.
-          </p>
-          <Button disabled={busy}>Save access grant</Button>
-        </form>
-      )}
+          >
+            <option value="ACTIVE">Works</option>
+            <option value="PAUSED">Is paused for now</option>
+            <option value="CANCELLED">Is stopped</option>
+          </Select>
+        </Field>
+        <Field label="Reason" hint="Kept in the history.">
+          <Input name="reason" minLength={3} maxLength={500} required />
+        </Field>
+        <div className="space-y-4 sm:col-span-2">
+          {problem}
+          <Button loading={busy}>Save plan access</Button>
+        </div>
+      </form>
     </div>
   );
 }

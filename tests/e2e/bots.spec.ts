@@ -1,149 +1,105 @@
-import { test, expect } from "@playwright/test";
-import { makeNode } from "../../packages/shared/src";
-import { spawn, ChildProcess } from "node:child_process";
-import { once } from "node:events";
-let worker: ChildProcess;
-test.beforeAll(() => {
-  worker = spawn(
-    process.execPath,
-    ["--env-file=.env", "apps/worker/dist/main.js"],
-    {
-      env: { ...process.env, EMAIL_DELIVERY_ENABLED: "false" },
-      stdio: "ignore",
-    },
-  );
-});
-test.afterAll(async () => {
-  worker.kill("SIGTERM");
-  await once(worker, "exit");
-});
-test("visually edit and publish a chatbot, simulate answers, capture a lead and open the inbox", async ({
-  page,
-}) => {
-  test.setTimeout(90000);
-  await page.goto("/register");
-  await page.getByLabel("Your name").fill("Flow Owner");
-  await page.getByLabel("Business name").fill("Flow Browser Workspace");
-  await page
-    .getByLabel("Email address")
-    .fill(`flow-browser-${Date.now()}@example.com`);
-  await page
-    .getByLabel("Password", { exact: true })
-    .fill("FlowBrowserPassword!2026");
-  await page
-    .getByRole("button", { name: "Create workspace", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Welcome, Flow." }),
-  ).toBeVisible();
+import { test, expect, type Page } from "@playwright/test";
+import { makeNode, type Flow } from "../../packages/shared/src";
+import { register, unique, useWorker } from "./support";
+useWorker();
+test.setTimeout(90000);
+/** Opens a new chatbot, from a ready one or from a file that somebody saved before. */
+async function newChatbot(page: Page, template: string, flow?: Flow) {
   await page
     .getByRole("link", { name: "Chatbot Builder", exact: true })
     .click();
-  await page.getByLabel("New flow name").fill("Visual quotation flow");
-  await page.getByRole("button", { name: "Create flow", exact: true }).click();
-  await expect(page.getByLabel("Flow name")).toHaveValue(
-    "Visual quotation flow",
+  await page.getByRole("button", { name: "New chatbot" }).first().click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: new RegExp(`^${template}`) })
+    .click();
+  await expect(page.getByLabel("Chatbot name")).toHaveValue(template);
+  if (flow)
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "chatbot.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(flow)),
+    });
+}
+const step = (page: Page, id: string) =>
+  page.locator(`.react-flow__node[data-id="${id}"]`);
+const saved = (page: Page) =>
+  expect(page.getByText("Draft saved", { exact: true })).toBeVisible({
+    timeout: 15000,
+  });
+async function publishAndTest(page: Page) {
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Version 1 is published and answers customers.",
   );
-  await page.locator('.react-flow__node[data-id="welcome"]').click();
+  await page.getByRole("button", { name: "Test", exact: true }).click();
+  await page.getByRole("button", { name: "Published", exact: true }).click();
+}
+async function say(page: Page, text: string) {
+  await page.getByLabel("Write as a customer").fill(text);
+  await page.getByRole("button", { name: "Send as a customer" }).click();
+}
+test("edit and publish a chatbot, answer it as a customer, find the lead and the chat", async ({
+  page,
+}) => {
+  await register(page, `Flow ${unique()}`, "Flow Owner");
+  await newChatbot(page, "Quotation Request Bot");
+  await page.getByLabel("Chatbot name").fill("Visual quotation flow");
+  await step(page, "welcome").click();
   await page
     .getByLabel("Message", { exact: true })
     .fill("Welcome from the visual builder!");
-  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible({
+  await saved(page);
+  await step(page, "name").click();
+  await page.getByLabel("Unit").selectOption("minutes");
+  await page.getByLabel("Stop waiting after").fill("2");
+  await saved(page);
+  await publishAndTest(page);
+  const chat = page.getByRole("log", { name: "Test chat" });
+  await say(page, "Hi");
+  await expect(chat.getByText("Welcome from the visual builder!")).toBeVisible({
     timeout: 15000,
   });
-  await page.locator('.react-flow__node[data-id="name"]').click();
-  await page.getByLabel("Answer timeout (seconds)").fill("120");
-  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible({
+  await expect(chat.getByText("What is your name?")).toBeVisible();
+  await expect(page.getByText(/^Waits until/)).toBeVisible();
+  await say(page, "Ananya");
+  await expect(chat.getByText("What do you need?")).toBeVisible({
     timeout: 15000,
   });
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Published version 1");
-  await page.getByRole("button", { name: "Test", exact: true }).click();
-  const simulator = page.locator("section").filter({
-    has: page.getByRole("heading", {
-      name: "Live engine simulator",
-      exact: true,
-    }),
+  await say(page, "Printed cartons");
+  await expect(chat.getByText("What quantity do you need?")).toBeVisible({
+    timeout: 15000,
   });
-  async function reply(text: string) {
-    await simulator.getByLabel("Simulated customer message").fill(text);
-    await simulator.getByRole("button", { name: "Send test" }).click();
-  }
-  await reply("Hi");
+  await say(page, "125");
+  const thanks =
+    "Thanks Ananya. Your request for 125 × Printed cartons has been recorded.";
   await expect(
-    simulator.getByText("Welcome from the visual builder!", { exact: false }),
+    page.getByText("The chatbot is done", { exact: true }),
   ).toBeVisible({ timeout: 15000 });
+  await expect(chat.getByText(thanks)).toBeVisible();
+  await page.getByRole("link", { name: "Open this chat in the inbox" }).click();
   await expect(
-    simulator.getByText("What is your name?", { exact: false }),
-  ).toBeVisible();
-  await expect(
-    simulator.getByText("Answer deadline:", { exact: false }),
-  ).toBeVisible();
-  await reply("Ananya");
-  await expect(
-    simulator.getByText("What do you need?", { exact: false }),
-  ).toBeVisible({ timeout: 15000 });
-  await reply("Printed cartons");
-  await expect(
-    simulator.getByText("What quantity do you need?", { exact: false }),
-  ).toBeVisible({ timeout: 15000 });
-  await reply("125");
-  await expect(
-    simulator.getByText("Execution: COMPLETED", { exact: true }),
-  ).toBeVisible({ timeout: 15000 });
-  await expect(
-    simulator.getByText(
-      "Thanks Ananya. Your request for 125 × Printed cartons has been recorded.",
-      { exact: false },
-    ),
+    page.getByRole("region", { name: "Chat with Ananya" }).getByText(thanks),
   ).toBeVisible();
   await page.getByRole("link", { name: "Leads", exact: true }).click();
   await expect(page.getByRole("cell", { name: /^Ananya/ })).toBeVisible();
-  await expect(
-    page.getByText("Printed cartons", { exact: false }),
-  ).toBeVisible();
+  await expect(page.getByText("Printed cartons").first()).toBeVisible();
   await page.getByLabel("Lead stage for Ananya").selectOption("QUALIFIED");
   await expect(page.getByLabel("Lead stage for Ananya")).toHaveValue(
     "QUALIFIED",
   );
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
   await page.getByRole("button", { name: /^Ananya/ }).click();
-  await expect(
-    page
-      .getByText(
-        "Thanks Ananya. Your request for 125 × Printed cartons has been recorded.",
-        { exact: true },
-      )
-      .last(),
-  ).toBeVisible();
   await page.getByRole("button", { name: "Take over", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Release takeover" }),
+    page.getByRole("button", { name: "Back to chatbot" }),
   ).toBeVisible();
 });
-
-test("edits a delay and observes scheduled resume without another customer message", async ({
+test("a pause ends by itself, without another customer message", async ({
   page,
 }) => {
-  test.setTimeout(60000);
-  await page.goto("/register");
-  await page.getByLabel("Your name").fill("Timer Owner");
-  await page.getByLabel("Business name").fill("Timer Browser Workspace");
-  await page
-    .getByLabel("Email address")
-    .fill(`timer-browser-${Date.now()}@example.com`);
-  await page
-    .getByLabel("Password", { exact: true })
-    .fill("TimerBrowserPassword!2026");
-  await page
-    .getByRole("button", { name: "Create workspace", exact: true })
-    .click();
-  await page
-    .getByRole("link", { name: "Chatbot Builder", exact: true })
-    .click();
-  await page.getByLabel("New flow name").fill("Scheduled follow-up");
-  await page.getByRole("button", { name: "Create flow", exact: true }).click();
-  const graph = {
+  await register(page, `Timer ${unique()}`);
+  await newChatbot(page, "Welcome Bot", {
     schemaVersion: 1,
     nodes: [
       makeNode("start", "start", 0, 0),
@@ -156,63 +112,26 @@ test("edits a delay and observes scheduled resume without another customer messa
       { id: "2", source: "delay", target: "reply" },
       { id: "3", source: "reply", target: "end" },
     ],
-  };
-  await page.locator('input[type="file"]').setInputFiles({
-    name: "timer.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(graph)),
   });
-  await page.locator('.react-flow__node[data-id="delay"]').click();
-  await page.getByLabel("Delay (seconds)").fill("5");
-  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible({
-    timeout: 15000,
-  });
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Published version 1");
-  await page.getByRole("button", { name: "Test", exact: true }).click();
-  await page.getByLabel("Simulated customer message").fill("Hi");
-  await page.getByRole("button", { name: "Send test" }).click();
+  await step(page, "delay").click();
+  await page.getByLabel("Unit").selectOption("seconds");
+  await page.getByLabel("How long?").fill("5");
+  await saved(page);
+  await publishAndTest(page);
+  await say(page, "Hi");
+  await expect(page.getByText(/^Goes on at/)).toBeVisible({ timeout: 15000 });
   await expect(
-    page.getByText("Scheduled resume:", { exact: false }),
-  ).toBeVisible({ timeout: 15000 });
-  await expect(
-    page.getByText("Execution: COMPLETED", { exact: true }),
+    page.getByText("The chatbot is done", { exact: true }),
   ).toBeVisible({ timeout: 15000 });
   await expect(
     page
-      .locator("section")
-      .filter({
-        has: page.getByRole("heading", {
-          name: "Live engine simulator",
-          exact: true,
-        }),
-      })
-      .getByText("Your scheduled follow-up", { exact: false }),
+      .getByRole("log", { name: "Test chat" })
+      .getByText("Your scheduled follow-up"),
   ).toBeVisible();
 });
-
-test("edits interactive options and follows a clicked simulator branch", async ({
-  page,
-}) => {
-  test.setTimeout(60000);
-  await page.goto("/register");
-  await page.getByLabel("Your name").fill("Menu Owner");
-  await page.getByLabel("Business name").fill("Menu Browser Workspace");
-  await page
-    .getByLabel("Email address")
-    .fill(`menu-browser-${Date.now()}@example.com`);
-  await page
-    .getByLabel("Password", { exact: true })
-    .fill("MenuBrowserPassword!2026");
-  await page
-    .getByRole("button", { name: "Create workspace", exact: true })
-    .click();
-  await page
-    .getByRole("link", { name: "Chatbot Builder", exact: true })
-    .click();
-  await page.getByLabel("New flow name").fill("Interactive routing");
-  await page.getByRole("button", { name: "Create flow", exact: true }).click();
-  const graph = {
+test("a tapped choice follows its own way", async ({ page }) => {
+  await register(page, `Menu ${unique()}`);
+  await newChatbot(page, "Welcome Bot", {
     schemaVersion: 1,
     nodes: [
       makeNode("start", "start", 0, 0),
@@ -244,38 +163,62 @@ test("edits interactive options and follows a clicked simulator branch", async (
       },
       { id: "4", source: "reply", target: "end" },
     ],
-  };
-  await page.locator('input[type="file"]').setInputFiles({
-    name: "menu.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(graph)),
   });
-  await page.locator('.react-flow__node[data-id="menu"]').click();
-  await page.getByLabel("Option 1 title").fill("Get quotation");
-  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible({
-    timeout: 15000,
+  await step(page, "menu").click();
+  await page.getByLabel("Choice 1", { exact: true }).fill("Get quotation");
+  await saved(page);
+  await publishAndTest(page);
+  const chat = page.getByRole("log", { name: "Test chat" });
+  await say(page, "Hi");
+  const choice = chat.getByRole("button", {
+    name: "Get quotation",
+    exact: true,
   });
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Published version 1");
+  await expect(choice).toBeVisible({ timeout: 15000 });
+  await choice.click();
+  await expect(
+    page.getByText("The chatbot is done", { exact: true }),
+  ).toBeVisible({ timeout: 15000 });
+  await expect(chat.getByText("Selected Get quotation")).toBeVisible();
+});
+test("build with the step list, test the draft before publishing, undo and come back to it", async ({
+  page,
+}) => {
+  await register(page, `Draft ${unique()}`);
+  await newChatbot(page, "Lead Generation Bot");
+  const steps = page.locator(".react-flow__node"),
+    before = await steps.count();
   await page.getByRole("button", { name: "Test", exact: true }).click();
-  const simulator = page.locator("section").filter({
-    has: page.getByRole("heading", {
-      name: "Live engine simulator",
-      exact: true,
-    }),
-  });
-  await simulator.getByLabel("Simulated customer message").fill("Hi");
-  await simulator.getByRole("button", { name: "Send test" }).click();
-  await expect(
-    simulator.getByRole("button", { name: "Get quotation", exact: true }),
-  ).toBeVisible({ timeout: 15000 });
-  await simulator
-    .getByRole("button", { name: "Get quotation", exact: true })
+  const chat = page.getByRole("log", { name: "Test chat" });
+  await expect(chat.getByText("What is your name?")).toBeVisible();
+  await say(page, "Ravi");
+  await expect(chat.getByText("What is your email address?")).toBeVisible();
+  await say(page, "not an email");
+  // The question comes again when the answer does not fit.
+  await expect(chat.getByText("What is your email address?")).toHaveCount(2);
+  await say(page, "ravi@example.com");
+  await expect(chat.getByText("The chatbot is done.")).toBeVisible();
+  await expect(chat.getByText("You get this lead:")).toBeVisible();
+  await page.getByRole("button", { name: "Close the test" }).click();
+  // Nothing of this test was saved.
+  await page
+    .getByRole("complementary")
+    .last()
+    .getByRole("button", { name: /^Send a message/ })
     .click();
+  await expect(steps).toHaveCount(before + 1);
+  await page.getByLabel("Message", { exact: true }).fill("One more thing");
+  await saved(page);
+  await page.reload();
+  await expect(steps).toHaveCount(before + 1);
+  await expect(page.getByText("One more thing")).toBeVisible();
+  await page.getByText("One more thing").click();
+  await page.getByRole("button", { name: "Delete step" }).click();
+  await expect(steps).toHaveCount(before);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(steps).toHaveCount(before + 1);
+  await page.getByRole("link", { name: "Leads", exact: true }).click();
   await expect(
-    simulator.getByText("Execution: COMPLETED", { exact: true }),
-  ).toBeVisible({ timeout: 15000 });
-  await expect(
-    simulator.getByText("Selected quote", { exact: false }),
+    page.getByRole("heading", { name: "No leads yet" }),
   ).toBeVisible();
 });

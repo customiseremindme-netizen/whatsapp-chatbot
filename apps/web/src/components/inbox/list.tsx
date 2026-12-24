@@ -1,13 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Bot,
-  FlaskConical,
-  Headset,
-  MessageSquare,
-  Search,
-} from "lucide-react";
+import { Bot, FlaskConical, Headset, MessageSquare } from "lucide-react";
 import type {
   ConversationRecord,
   Member,

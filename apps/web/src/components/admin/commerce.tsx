@@ -1,18 +1,33 @@
 "use client";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { IndianRupee, Plus } from "lucide-react";
 import type {
   MessagePackRecord,
-  MessagePackValues,
-  PageResult,
   PaymentRecord,
   PlanRecord,
   PlanValues,
 } from "@portalflow/shared";
-import { useQuery } from "@tanstack/react-query";
-import { Alert, Button, Card, Input } from "@portalflow/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Cell,
+  Check,
+  Dialog,
+  Empty,
+  Field,
+  Input,
+  Loading,
+  Row,
+  Status,
+  Table,
+} from "@portalflow/ui";
 import { api, post } from "../../lib/api";
-import { day, rupees } from "../../lib/format";
+import { count, day, rupees } from "../../lib/format";
+import { Listing, useList } from "../listing";
 import { paymentState, useAction } from "../parts";
-export type AdminPayment = PaymentRecord & {
+type AdminPayment = PaymentRecord & {
   providerPaymentId: string | null;
   tenant: { name: string };
 };
@@ -21,172 +36,63 @@ const providers: Record<string, string> = {
   OFFLINE: "Recorded by you",
   MOCK: "Test, no real money",
 };
-export function PaymentList({ data }: { data: PageResult<AdminPayment> }) {
-  if (!data.items.length) return null;
+export function Payments() {
+  const list = useList<AdminPayment>(["admin", "payments"], "/admin/payments");
   return (
-    <Card>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs text-slate-500">
-            <tr>
-              {["Date", "Client", "For", "Amount", "How", "Status"].map((h) => (
-                <th key={h} className="py-2 pr-4">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((p) => (
-              <tr
-                key={p.id}
-                className="border-t border-slate-100 align-top dark:border-slate-800"
-              >
-                <td className="whitespace-nowrap py-3 pr-4">{day(p.paidAt)}</td>
-                <td className="py-3 pr-4 font-medium">{p.tenant.name}</td>
-                <td className="py-3 pr-4">{p.description}</td>
-                <td className="whitespace-nowrap py-3 pr-4">
-                  {rupees(p.totalPaise)}
-                  {p.taxPaise > 0 && (
-                    <span className="block text-xs text-slate-500">
-                      GST {rupees(p.taxPaise)}
-                    </span>
-                  )}
-                </td>
-                <td className="py-3 pr-4">
-                  {providers[p.provider] ?? p.provider}
-                  <span className="block break-all text-xs text-slate-500">
-                    {p.reference ?? p.providerPaymentId}
+    <Listing
+      list={list}
+      label="Search payments"
+      placeholder="Search by client or reference"
+      nouns={["payment", "payments"]}
+      empty={
+        <Empty
+          icon={<IndianRupee size={26} />}
+          title={list.search ? "No payment found" : "No payments yet"}
+        >
+          {list.search
+            ? "Try the name of the client, or the payment reference."
+            : "Payments through Razorpay appear here by themselves, and so do the ones you record for a client."}
+        </Empty>
+      }
+    >
+      {!!list.items.length && (
+        <Table
+          label="Payments"
+          head={["Date", "Client", "For", "Amount", "How", "Status"]}
+        >
+          {list.items.map((payment) => (
+            <Row key={payment.id}>
+              <Cell label="Date" className="whitespace-nowrap">
+                {day(payment.paidAt)}
+              </Cell>
+              <Cell className="font-semibold">{payment.tenant.name}</Cell>
+              <Cell label="For">{payment.description}</Cell>
+              <Cell label="Amount" className="whitespace-nowrap">
+                <span className="font-semibold">
+                  {rupees(payment.totalPaise)}
+                </span>
+                {payment.taxPaise > 0 && (
+                  <span className="block text-xs text-muted">
+                    GST {rupees(payment.taxPaise)}
                   </span>
-                </td>
-                <td className="py-3">{paymentState(p.status)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
-  );
-}
-export function MessagePacks() {
-  const { busy, run, feedback } = useAction("admin", "billing", "pricing");
-  const packs = useQuery({
-    queryKey: ["admin", "packs"],
-    queryFn: () => api<MessagePackRecord[]>("/admin/packs"),
-  });
-  return (
-    <>
-      <p className="text-sm text-slate-500">
-        Clients buy a pack when their monthly messages finish. Bought messages
-        do not expire.
-      </p>
-      {feedback}
-      {packs.error && <Alert>{packs.error.message}</Alert>}
-      {packs.isPending && <p role="status">Loading message packs…</p>}
-      {packs.data?.map((pack) => (
-        <PackForm
-          key={`${pack.id}:${pack.revision}`}
-          pack={pack}
-          busy={busy}
-          save={(values) =>
-            run(async () => {
-              await api(`/admin/packs/${pack.id}`, {
-                method: "PATCH",
-                body: JSON.stringify({ ...values, revision: pack.revision }),
-              });
-              return "Message pack saved.";
-            })
-          }
-        />
-      ))}
-      <PackForm
-        key={`new:${packs.data?.length ?? 0}`}
-        busy={busy}
-        save={(values) =>
-          run(async () => {
-            await post("/admin/packs", values);
-            return "Message pack created.";
-          })
-        }
-      />
-    </>
-  );
-}
-function PackForm({
-  pack,
-  busy,
-  save,
-}: {
-  pack?: MessagePackRecord;
-  busy: boolean;
-  save: (values: MessagePackValues) => Promise<unknown>;
-}) {
-  return (
-    <Card>
-      <h2 className="mb-4 font-semibold">
-        {pack ? pack.name : "Add a message pack"}
-      </h2>
-      <form
-        className="grid items-end gap-4 sm:grid-cols-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = new FormData(e.currentTarget);
-          void save({
-            name: String(form.get("name")),
-            messages: Number(form.get("messages")),
-            pricePaise: Math.round(Number(form.get("price")) * 100),
-            archived: form.get("archived") === "on",
-          });
-        }}
-      >
-        <label>
-          Pack name
-          <Input
-            name="name"
-            defaultValue={pack?.name}
-            maxLength={60}
-            required
-          />
-        </label>
-        <label>
-          Messages
-          <Input
-            name="messages"
-            type="number"
-            min={1}
-            step={1}
-            defaultValue={pack?.messages}
-            required
-          />
-        </label>
-        <label>
-          Price before GST (₹)
-          <Input
-            name="price"
-            type="number"
-            min={1}
-            step="0.01"
-            defaultValue={pack ? pack.pricePaise / 100 : undefined}
-            required
-          />
-        </label>
-        <div className="space-y-2">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              name="archived"
-              defaultChecked={pack?.archived}
-            />
-            Hidden
-          </label>
-          <Button disabled={busy}>{pack ? "Save pack" : "Create pack"}</Button>
-        </div>
-      </form>
-    </Card>
+                )}
+              </Cell>
+              <Cell label="How">
+                {providers[payment.provider] ?? payment.provider}
+                <span className="block text-xs text-muted wrap-anywhere">
+                  {payment.reference ?? payment.providerPaymentId}
+                </span>
+              </Cell>
+              <Cell>{paymentState(payment.status)}</Cell>
+            </Row>
+          ))}
+        </Table>
+      )}
+    </Listing>
   );
 }
 const emptyPlan: PlanValues = {
-  name: "New plan",
+  name: "",
   description: "",
   monthlyPaise: 99900,
   yearlyPaise: 999000,
@@ -198,30 +104,122 @@ const emptyPlan: PlanValues = {
   isDefault: false,
   archived: false,
 };
-export function PlanForm({
+const limits = [
+  ["monthlyMessages", "Messages every month", 0],
+  ["maxContacts", "Contacts", 1],
+  ["maxBots", "Chatbots", 1],
+  ["maxMembers", "Team members", 1],
+  ["maxNumbers", "WhatsApp numbers", 1],
+] as const;
+export function Plans() {
+  const plans = useQuery({
+    queryKey: ["admin", "plans"],
+    queryFn: () => api<PlanRecord[]>("/admin/plans"),
+  });
+  const [open, setOpen] = useState<PlanRecord | "new" | null>(null);
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-2xl text-sm leading-relaxed text-muted">
+          These plans are on your price page. A new price or limit counts for
+          new purchases. Clients who already pay keep what they bought.
+        </p>
+        <Button onClick={() => setOpen("new")}>
+          <Plus aria-hidden size={18} />
+          Add a plan
+        </Button>
+      </div>
+      {plans.error && <Alert>{plans.error.message}</Alert>}
+      {plans.isPending && <Loading label="Loading plans" />}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {plans.data
+          // What is on sale comes first.
+          ?.toSorted((a, b) => Number(a.archived) - Number(b.archived))
+          .map((plan) => (
+            <Card key={plan.id} className="flex flex-col">
+              <div className="flex min-h-7 flex-wrap items-start justify-between gap-2">
+                <h2 className="text-lg font-extrabold wrap-anywhere">
+                  {plan.name}
+                </h2>
+                {plan.archived ? (
+                  <Status tone="plain">Not sold</Status>
+                ) : plan.isDefault ? (
+                  <Status tone="good">New clients</Status>
+                ) : (
+                  !plan.monthlyPaise && <Status tone="warning">Hidden</Status>
+                )}
+              </div>
+              <p className="mt-2 font-display text-3xl font-extrabold">
+                {rupees(plan.monthlyPaise)}
+              </p>
+              <p className="text-xs text-muted">
+                a month, or {rupees(plan.yearlyPaise)} a year
+              </p>
+              <dl className="my-5 flex-1 space-y-1.5 text-sm">
+                {limits.map(([name, label]) => (
+                  <div key={name} className="flex justify-between gap-3">
+                    <dt className="text-muted">{label}</dt>
+                    <dd className="font-semibold tabular-nums">
+                      {count(plan[name])}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <Button
+                variant="outline"
+                aria-label={`Change ${plan.name}`}
+                onClick={() => setOpen(plan)}
+              >
+                Change
+              </Button>
+            </Card>
+          ))}
+      </div>
+      {open && (
+        <PlanForm
+          plan={open === "new" ? undefined : open}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
+  );
+}
+function PlanForm({
   plan,
-  busy,
-  save,
+  onClose,
 }: {
   plan?: PlanRecord;
-  busy: boolean;
-  save: (values: PlanValues) => Promise<unknown>;
+  onClose: () => void;
 }) {
-  const initial = plan ?? emptyPlan;
+  const { busy, run, problem } = useAction("admin", "billing", "pricing"),
+    initial = plan ?? emptyPlan;
+  const price = (name: string, label: string, paise: number) => (
+    <Field label={label}>
+      <Input
+        name={name}
+        type="number"
+        inputMode="decimal"
+        min={0}
+        step="0.01"
+        defaultValue={paise / 100}
+        required
+      />
+    </Field>
+  );
   return (
-    <Card>
-      <h2 className="mb-4 text-lg font-semibold">
-        {plan ? plan.name : "Add a plan"}
-      </h2>
+    <Dialog
+      wide
+      title={plan ? `Change ${plan.name}` : "Add a plan"}
+      onClose={onClose}
+    >
       <form
-        className="grid gap-4 sm:grid-cols-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = new FormData(e.currentTarget),
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget),
             number = (name: string) => Number(form.get(name));
-          void save({
-            name: String(form.get("name")),
-            description: String(form.get("description")),
+          const values: PlanValues = {
+            name: String(form.get("name")).trim(),
+            description: String(form.get("description")).trim(),
             monthlyPaise: Math.round(number("monthly") * 100),
             yearlyPaise: Math.round(number("yearly") * 100),
             maxNumbers: number("maxNumbers"),
@@ -231,89 +229,246 @@ export function PlanForm({
             monthlyMessages: number("monthlyMessages"),
             isDefault: form.get("isDefault") === "on",
             archived: form.get("archived") === "on",
-          });
+          };
+          if (
+            await run(async () => {
+              if (plan)
+                await api(`/admin/plans/${plan.id}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ ...values, revision: plan.revision }),
+                });
+              else await post("/admin/plans", values);
+              return plan ? "Plan saved." : "Plan created.";
+            })
+          )
+            onClose();
         }}
       >
-        <label>
-          Plan name
-          <Input
-            name="name"
-            defaultValue={initial.name}
-            required
-            maxLength={60}
-          />
-        </label>
-        <label className="sm:col-span-2">
-          Short description
-          <Input
-            name="description"
-            defaultValue={initial.description}
-            maxLength={200}
-          />
-        </label>
-        <label>
-          Monthly price (INR)
-          <Input
-            name="monthly"
-            type="number"
-            min={0}
-            step="0.01"
-            defaultValue={initial.monthlyPaise / 100}
-            required
-          />
-        </label>
-        <label>
-          Yearly price (INR)
-          <Input
-            name="yearly"
-            type="number"
-            min={0}
-            step="0.01"
-            defaultValue={initial.yearlyPaise / 100}
-            required
-          />
-        </label>
-        {(
-          [
-            ["monthlyMessages", "Messages every month", 0],
-            ["maxNumbers", "WhatsApp numbers", 1],
-            ["maxMembers", "Team members", 1],
-            ["maxContacts", "Contacts", 1],
-            ["maxBots", "Chatbots", 1],
-          ] as const
-        ).map(([key, label, min]) => (
-          <label key={key}>
-            {label}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Plan name" className="sm:col-span-2">
             <Input
-              name={key}
-              type="number"
-              min={min}
-              step={1}
-              defaultValue={initial[key]}
+              name="name"
+              defaultValue={initial.name}
               required
+              maxLength={60}
+              autoFocus={!plan}
             />
-          </label>
-        ))}
-        <label className="flex items-center gap-2 self-end pb-2">
-          <input
-            type="checkbox"
+          </Field>
+          <Field
+            label="Who is it for?"
+            hint="One line on the price page."
+            className="sm:col-span-2"
+          >
+            <Input
+              name="description"
+              defaultValue={initial.description}
+              maxLength={200}
+            />
+          </Field>
+          {price(
+            "monthly",
+            "Price for a month, before GST (₹)",
+            initial.monthlyPaise,
+          )}
+          {price(
+            "yearly",
+            "Price for a year, before GST (₹)",
+            initial.yearlyPaise,
+          )}
+        </div>
+        <fieldset className="mt-6">
+          <legend className="font-bold">What the client gets</legend>
+          <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3">
+            {limits.map(([name, label, min]) => (
+              <Field key={name} label={label}>
+                <Input
+                  name={name}
+                  type="number"
+                  inputMode="numeric"
+                  min={min}
+                  step={1}
+                  defaultValue={initial[name]}
+                  required
+                />
+              </Field>
+            ))}
+          </div>
+        </fieldset>
+        <div className="mt-6 space-y-4 rounded-xl bg-page p-4 sm:p-5">
+          <Check
             name="isDefault"
             defaultChecked={initial.isDefault}
+            label="Every new client starts on this plan"
+            hint="Make this your free plan. Only one plan can have it."
           />
-          Free plan for every new client
-        </label>
-        <label className="flex items-center gap-2 self-end pb-2">
-          <input
-            type="checkbox"
+          <Check
             name="archived"
             defaultChecked={initial.archived}
+            label="Stop selling this plan"
+            hint="It leaves the price page. Clients who have it keep it."
           />
-          Archived
-        </label>
-        <div className="sm:col-span-3">
-          <Button disabled={busy}>{plan ? "Save plan" : "Create plan"}</Button>
+        </div>
+        <p className="mt-4 text-xs leading-relaxed text-muted">
+          A plan that costs ₹0 is hidden from clients, unless every new client
+          starts on it.
+        </p>
+        {problem && <div className="mt-5">{problem}</div>}
+        <div className="mt-6 flex gap-3">
+          <Button loading={busy}>{plan ? "Save plan" : "Create plan"}</Button>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
         </div>
       </form>
-    </Card>
+    </Dialog>
+  );
+}
+export function MessagePacks() {
+  const packs = useQuery({
+    queryKey: ["admin", "packs"],
+    queryFn: () => api<MessagePackRecord[]>("/admin/packs"),
+  });
+  const [open, setOpen] = useState<MessagePackRecord | "new" | null>(null);
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-2xl text-sm leading-relaxed text-muted">
+          Clients buy a pack when their monthly messages finish. Bought messages
+          do not expire.
+        </p>
+        <Button onClick={() => setOpen("new")}>
+          <Plus aria-hidden size={18} />
+          Add a pack
+        </Button>
+      </div>
+      <Card>
+        {packs.error && <Alert>{packs.error.message}</Alert>}
+        {packs.isPending && <Loading label="Loading message packs" rows={2} />}
+        {packs.data?.length === 0 && (
+          <p className="text-sm text-muted">No packs yet.</p>
+        )}
+        {!!packs.data?.length && (
+          <Table
+            label="Message packs"
+            head={["Pack", "Messages", "Price before GST", "Status", ""]}
+          >
+            {packs.data.map((pack) => (
+              <Row key={pack.id}>
+                <Cell className="font-semibold">{pack.name}</Cell>
+                <Cell label="Messages">{count(pack.messages)}</Cell>
+                <Cell label="Price before GST">{rupees(pack.pricePaise)}</Cell>
+                <Cell>
+                  {pack.archived ? (
+                    <Status tone="plain">Not sold</Status>
+                  ) : (
+                    <Status tone="good">On sale</Status>
+                  )}
+                </Cell>
+                <Cell className="md:text-right">
+                  <Button
+                    variant="outline"
+                    size="small"
+                    aria-label={`Change ${pack.name}`}
+                    onClick={() => setOpen(pack)}
+                  >
+                    Change
+                  </Button>
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+      </Card>
+      {open && (
+        <PackForm
+          pack={open === "new" ? undefined : open}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
+  );
+}
+function PackForm({
+  pack,
+  onClose,
+}: {
+  pack?: MessagePackRecord;
+  onClose: () => void;
+}) {
+  const { busy, run, problem } = useAction("admin", "billing", "pricing");
+  return (
+    <Dialog
+      title={pack ? `Change ${pack.name}` : "Add a message pack"}
+      onClose={onClose}
+    >
+      <form
+        className="space-y-5"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const values = {
+            name: String(form.get("name")).trim(),
+            messages: Number(form.get("messages")),
+            pricePaise: Math.round(Number(form.get("price")) * 100),
+            archived: form.get("archived") === "on",
+          };
+          if (
+            await run(async () => {
+              if (pack)
+                await api(`/admin/packs/${pack.id}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ ...values, revision: pack.revision }),
+                });
+              else await post("/admin/packs", values);
+              return pack ? "Message pack saved." : "Message pack created.";
+            })
+          )
+            onClose();
+        }}
+      >
+        <Field label="Pack name">
+          <Input
+            name="name"
+            defaultValue={pack?.name}
+            placeholder="1,000 extra messages"
+            maxLength={60}
+            required
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Messages">
+            <Input
+              name="messages"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              defaultValue={pack?.messages}
+              required
+            />
+          </Field>
+          <Field label="Price before GST (₹)">
+            <Input
+              name="price"
+              type="number"
+              inputMode="decimal"
+              min={1}
+              step="0.01"
+              defaultValue={pack ? pack.pricePaise / 100 : undefined}
+              required
+            />
+          </Field>
+        </div>
+        <Check
+          name="archived"
+          defaultChecked={pack?.archived}
+          label="Stop selling this pack"
+        />
+        {problem}
+        <Button className="w-full" loading={busy}>
+          {pack ? "Save pack" : "Create pack"}
+        </Button>
+      </form>
+    </Dialog>
   );
 }

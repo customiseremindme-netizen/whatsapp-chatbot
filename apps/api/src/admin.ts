@@ -63,6 +63,14 @@ export class ConfigurationController {
     );
   }
 }
+/** What the super admin can narrow the audit log down to, by how the actions begin. */
+const auditTopics = {
+  clients: ["tenant."],
+  access: ["subscription.", "messages.", "payment."],
+  prices: ["plan.", "pack."],
+  setup: ["integration.", "configuration.", "whatsapp."],
+  people: ["user."],
+};
 @ApiTags("Platform administration")
 @ApiCookieAuth()
 @UseGuards(PlatformAdminGuard)
@@ -337,6 +345,11 @@ export class AdminController {
           "This is a super admin. Set a new password on the server instead, see the owner guide.",
         );
       await this.accounts.clearTwoStep(tx, user);
+      // Whoever has the lost phone may still be signed in on it.
+      await tx.session.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
       await tx.platformAuditLog.create({
         data: {
           actorId: req.auth.userId,
@@ -445,20 +458,84 @@ export class AdminController {
     });
   }
   @Get("audit-logs") async audits(@Query() query: unknown) {
-    const input = parse(pageSchema, query),
-      db = this.database.db;
-    const where = {
-      action: { contains: input.search, mode: "insensitive" as const },
+    const { page, limit, search, about } = parse(
+        pageSchema.extend({
+          about: z
+            .enum(Object.keys(auditTopics) as [keyof typeof auditTopics])
+            .optional(),
+        }),
+        query,
+      ),
+      { db } = this.database;
+    const named = { name: { contains: search, mode: "insensitive" as const } };
+    // Someone who looks for a client expects everything that was done for that client.
+    const [clients, people] = search
+      ? await Promise.all([
+          db.tenant.findMany({ where: named, select: { id: true }, take: 100 }),
+          db.user.findMany({ where: named, select: { id: true }, take: 100 }),
+        ])
+      : [[], []];
+    const ids = [...clients, ...people].map((found) => found.id);
+    const where: Prisma.PlatformAuditLogWhereInput = {
+      AND: [
+        about
+          ? {
+              OR: auditTopics[about].map((start) => ({
+                action: { startsWith: start },
+              })),
+            }
+          : {},
+        search
+          ? {
+              OR: [
+                { action: { contains: search, mode: "insensitive" } },
+                { resourceId: { in: ids } },
+                { actorId: { in: ids } },
+              ],
+            }
+          : {},
+      ],
     };
     const [items, total] = await db.$transaction([
       db.platformAuditLog.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-        skip: (input.page - 1) * input.limit,
-        take: input.limit,
+        skip: (page - 1) * limit,
+        take: limit,
       }),
       db.platformAuditLog.count({ where }),
     ]);
-    return { items, total, page: input.page, limit: input.limit };
+    const shown = {
+        id: {
+          in: [
+            ...new Set(
+              items.flatMap((item) => [item.actorId, item.resourceId]),
+            ),
+          ].filter((id) => z.string().uuid().safeParse(id).success),
+        },
+      },
+      select = { id: true, name: true };
+    const names = new Map(
+      (
+        await Promise.all([
+          db.tenant.findMany({ where: shown, select }),
+          db.user.findMany({ where: shown, select }),
+          db.subscriptionPlan.findMany({ where: shown, select }),
+          db.messagePack.findMany({ where: shown, select }),
+        ])
+      )
+        .flat()
+        .map(({ id, name }) => [id, name]),
+    );
+    return {
+      items: items.map((item) => ({
+        ...item,
+        actorName: names.get(item.actorId) ?? null,
+        subject: names.get(item.resourceId) ?? null,
+      })),
+      total,
+      page,
+      limit,
+    };
   }
 }

@@ -116,6 +116,8 @@ describe.sequential("two-step sign-in", () => {
       reason = { reason: "Phone lost, identity checked by call" };
     await owner.refused(403, path, "POST", reason);
     await admin.ok(path, "POST", reason);
+    // The lost phone may still be signed in.
+    await owner.refused(401, "/auth/sessions");
     expect((await signIn(sameAccount(owner))).status).toBe(201);
     expect(
       await db.platformAuditLog.count({

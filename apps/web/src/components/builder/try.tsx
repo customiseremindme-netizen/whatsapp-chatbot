@@ -87,7 +87,6 @@ export function Try({
         <FullTest
           key={round}
           botId={botId}
-          flow={flow}
           published={published}
           editable={editable}
           onStep={onStep}
@@ -334,13 +333,11 @@ const sender = () =>
 /** Sends test messages through the real system, which also saves the contact and the lead. */
 function FullTest({
   botId,
-  flow,
   published,
   editable,
   onStep,
 }: {
   botId: string;
-  flow: Flow;
   published: number | null;
   editable: boolean;
   onStep: (id: string) => void;
@@ -450,7 +447,7 @@ function FullTest({
           {execution.error && <p className="text-bad">{execution.error}</p>}
           <Answers values={execution.variables} />
           <Link
-            href="/dashboard/inbox"
+            href={`/dashboard/inbox?chat=${execution.conversationId}`}
             className="mt-1 inline-flex min-h-8 items-center font-semibold text-link hover:underline"
           >
             Open this chat in the inbox

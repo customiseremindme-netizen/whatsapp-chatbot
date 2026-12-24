@@ -144,7 +144,7 @@ function Enquiries() {
               setStages(stages.with(index, event.target.value))
             }
           >
-            {leadStages.map(([value, text]) => (
+            {Object.entries(leadStages).map(([value, text]) => (
               <option key={value} value={value}>
                 {text}
               </option>

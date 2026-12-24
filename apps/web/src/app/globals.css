@@ -4,7 +4,7 @@
 
 /*
  * Every colour comes from two: the brand colour and the accent colour, which the super admin
- * chooses under Configuration. lib/colour.ts adds readable text colours for both.
+ * chooses under Name and colours. lib/colour.ts adds readable text colours for both.
  */
 :root {
   color-scheme: light;
@@ -19,6 +19,7 @@
   --good: #17704a;
   --good-soft: #dff3e8;
   --warn: #7a4a00;
+  --warn-mark: #c57a00;
   --warn-soft: #fdf0d3;
   --bad: #b3261e;
   --bad-soft: #fdeae8;
@@ -38,6 +39,7 @@
   --good: #7fd6a8;
   --good-soft: #12382a;
   --warn: #f3c873;
+  --warn-mark: #f3c873;
   --warn-soft: #3d2f10;
   --bad: #ff9d94;
   --bad-soft: #46201d;
@@ -70,6 +72,7 @@
   --color-good-soft: var(--good-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
+  --color-warn-mark: var(--warn-mark);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
 }

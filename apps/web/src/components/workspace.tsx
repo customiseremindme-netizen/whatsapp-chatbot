@@ -112,7 +112,7 @@ const daily: Item[] = [
       ["/dashboard/security", "Security", ShieldCheck],
     ],
   ],
-  platform: Item = ["/admin", "Platform admin", SlidersHorizontal];
+  platform: Item = ["/admin", "Super admin", SlidersHorizontal];
 const isOpen = (path: string, href: string) =>
   path === href || (href !== "/dashboard" && path.startsWith(`${href}/`));
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {

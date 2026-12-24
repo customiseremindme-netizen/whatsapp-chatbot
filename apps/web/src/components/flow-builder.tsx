@@ -312,7 +312,6 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
       if (step) center(step.position.x, step.position.y);
     },
     // The canvas stays the same for as long as this chatbot is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [canvas],
   );
   function changeNodes(changes: NodeChange<CanvasNode>[]) {
@@ -414,7 +413,6 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
         choicesOf(nodes, variable)?.find((o) => o.id === choice)?.title,
     }),
     // Everything the callbacks use comes from the values listed here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [editable, problems, edges, nodes, testing, shown, chosen],
   );
   const close = () => {

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { cn } from "./cn";
 export function Card({
   children,
@@ -35,25 +35,29 @@ export function Alert({
     </div>
   );
 }
+const notices = {
+  info: [Info, "bg-tint text-ink", "text-link"],
+  good: [CircleCheck, "bg-good-soft text-good", ""],
+  warning: [TriangleAlert, "bg-warn-soft text-warn", ""],
+} as const;
 export function Notice({
   tone = "info",
   className,
   children,
-}: React.PropsWithChildren<{ tone?: "info" | "warning"; className?: string }>) {
-  const Icon = tone === "warning" ? TriangleAlert : Info;
+}: React.PropsWithChildren<{
+  tone?: keyof typeof notices;
+  className?: string;
+}>) {
+  const [Icon, colours, icon] = notices[tone];
   return (
     <div
       className={cn(
         "flex gap-3 rounded-xl p-4 text-sm leading-relaxed",
-        tone === "warning" ? "bg-warn-soft text-warn" : "bg-tint text-ink",
+        colours,
         className,
       )}
     >
-      <Icon
-        aria-hidden
-        size={18}
-        className={cn("mt-0.5 shrink-0", tone === "info" && "text-link")}
-      />
+      <Icon aria-hidden size={18} className={cn("mt-0.5 shrink-0", icon)} />
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );

@@ -1,238 +1,21 @@
 "use client";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, CircleCheck, Circle } from "lucide-react";
 import type { BusinessSettings } from "@portalflow/shared";
-import { Alert, Button, Card, Input } from "@portalflow/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  Input,
+  Loading,
+  Notice,
+  Status,
+  Textarea,
+} from "@portalflow/ui";
 import { api } from "../../lib/api";
-import { count, rupees, time } from "../../lib/format";
-import { CopyField, Notice, Out, Status, Step, useAction } from "../parts";
-export type AdminTab =
-  | "Overview"
-  | "Businesses"
-  | "Payments"
-  | "Plans"
-  | "Message packs"
-  | "Payment setup"
-  | "WhatsApp setup"
-  | "Users"
-  | "Configuration"
-  | "Audit logs";
-interface Setup {
-  website: { url: string; live: boolean };
-  payments: {
-    configured: boolean;
-    testMode: boolean;
-    lastWebhookAt: string | null;
-    pretend: boolean;
-  };
-  whatsapp: {
-    platformApp: string | null;
-    numbers: number;
-    brokenNumbers: number;
-    sentThisMonth: number;
-  };
-  business: { complete: boolean };
-  email: { enabled: boolean; late: number; failed: number };
-  workerLate: boolean;
-  revenue: {
-    paidThisMonthPaise: number;
-    paymentsThisMonth: number;
-    subscribers: number;
-    monthlyRecurringPaise: number;
-    reviewPayments: number;
-  };
-}
-/** What the owner earned, what is broken, and what is still left to set up. */
-export function SetupOverview({ open }: { open: (tab: AdminTab) => void }) {
-  const setup = useQuery({
-    queryKey: ["admin", "setup"],
-    queryFn: () => api<Setup>("/admin/setup"),
-    refetchInterval: 30000,
-  });
-  if (setup.error) return <Alert>{setup.error.message}</Alert>;
-  if (!setup.data) return <p role="status">Loading…</p>;
-  const { website, payments, whatsapp, business, email, workerLate, revenue } =
-    setup.data;
-  const problems: { text: string; tab?: AdminTab }[] = [];
-  if (workerLate)
-    problems.push({
-      text: "Messages or emails are waiting too long. The background program may have stopped. Restart it on the server.",
-    });
-  if (email.failed)
-    problems.push({
-      text: `${count(email.failed)} ${email.failed === 1 ? "email" : "emails"} could not be sent. Check the email settings on the server.`,
-    });
-  if (whatsapp.brokenNumbers)
-    problems.push({
-      text: `${count(whatsapp.brokenNumbers)} WhatsApp ${whatsapp.brokenNumbers === 1 ? "number needs" : "numbers need"} attention.`,
-      tab: "Businesses",
-    });
-  if (revenue.reviewPayments)
-    problems.push({
-      text: `${count(revenue.reviewPayments)} ${revenue.reviewPayments === 1 ? "payment has" : "payments have"} a different amount than expected. Check in Razorpay.`,
-      tab: "Payments",
-    });
-  const steps: {
-    title: string;
-    text: string;
-    state: "done" | "todo" | "warning";
-    tab?: AdminTab;
-  }[] = [
-    {
-      title: "Put the website online",
-      text: website.live
-        ? website.url
-        : "It runs on a private test address now. WhatsApp and Razorpay need a public https address.",
-      state: website.live ? "done" : "todo",
-    },
-    {
-      title: "Send emails",
-      text: email.enabled
-        ? "On. Clients get sign-up, password and payment emails."
-        : "Off. Clients cannot get sign-up or password emails. Add an email account on the server.",
-      state: email.enabled ? "done" : "todo",
-    },
-    {
-      title: "Connect Razorpay to collect payments",
-      text: !payments.configured
-        ? payments.pretend
-          ? "Not connected. Clients see a pretend payment page, so you can try the whole flow."
-          : "Not connected. Clients cannot pay online yet."
-        : payments.testMode
-          ? "Connected in test mode. No real money is taken until you save your live keys."
-          : "Connected. Real payments are on.",
-      state: !payments.configured
-        ? "todo"
-        : payments.testMode
-          ? "warning"
-          : "done",
-      tab: "Payment setup",
-    },
-    {
-      title: "Add your business details",
-      text: "Your name, address and GST are printed on receipts.",
-      state: business.complete ? "done" : "todo",
-      tab: "Payment setup",
-    },
-    {
-      title: "Connect your own Meta app (optional)",
-      text: "Needed only for numbers in your own business’s WhatsApp account. Clients can use their own Meta app.",
-      state:
-        whatsapp.platformApp === "ACTIVE"
-          ? "done"
-          : whatsapp.platformApp
-            ? "warning"
-            : "todo",
-      tab: "WhatsApp setup",
-    },
-    {
-      title: "Connect the first WhatsApp number",
-      text: whatsapp.numbers
-        ? `${count(whatsapp.numbers)} connected`
-        : "Open Businesses, choose a client, then WhatsApp number.",
-      state: whatsapp.numbers ? "done" : "todo",
-      tab: "Businesses",
-    },
-  ];
-  return (
-    <div className="space-y-6">
-      {problems.map((problem) => (
-        <Alert key={problem.text}>
-          {problem.text}{" "}
-          {problem.tab && (
-            <button
-              className="font-semibold underline"
-              onClick={() => open(problem.tab!)}
-            >
-              Open {problem.tab}
-            </button>
-          )}
-        </Alert>
-      ))}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {(
-          [
-            [
-              "Received this month",
-              rupees(revenue.paidThisMonthPaise),
-              `${count(revenue.paymentsThisMonth)} ${revenue.paymentsThisMonth === 1 ? "payment" : "payments"}, GST included`,
-            ],
-            [
-              "Expected every month",
-              rupees(revenue.monthlyRecurringPaise),
-              "From active paid plans, before GST",
-            ],
-            ["Paying clients", count(revenue.subscribers), "Active now"],
-            [
-              "WhatsApp messages sent",
-              count(whatsapp.sentThisMonth),
-              "All clients, this month",
-            ],
-          ] as const
-        ).map(([label, value, note]) => (
-          <Card key={label}>
-            <h2 className="text-sm text-slate-500">{label}</h2>
-            <p className="mt-2 text-2xl font-semibold">{value}</p>
-            <p className="mt-1 text-xs text-slate-500">{note}</p>
-          </Card>
-        ))}
-      </div>
-      <Card>
-        <h2 className="text-lg font-semibold">Setup checklist</h2>
-        <ul className="mt-2">
-          {steps.map((step) => (
-            <li
-              key={step.title}
-              className="flex items-center gap-4 border-t border-slate-100 py-4 first:border-0 dark:border-slate-800"
-            >
-              {step.state === "done" ? (
-                <CircleCheck
-                  aria-label="Done"
-                  className="shrink-0 text-green-600"
-                />
-              ) : step.state === "warning" ? (
-                <CircleAlert
-                  aria-label="Not finished"
-                  className="shrink-0 text-amber-500"
-                />
-              ) : (
-                <Circle
-                  aria-label="To do"
-                  className="shrink-0 text-slate-300 dark:text-slate-600"
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold">{step.title}</h3>
-                <p className="mt-0.5 break-words text-sm text-slate-500">
-                  {step.text}
-                </p>
-              </div>
-              {step.tab && (
-                <Button
-                  variant="outline"
-                  aria-label={`Open ${step.tab}: ${step.title}`}
-                  onClick={() => open(step.tab!)}
-                >
-                  Open
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 text-sm text-slate-500">
-          You can change prices and limits at any time.{" "}
-          <button
-            className="font-medium text-blue-600"
-            onClick={() => open("Plans")}
-          >
-            Open Plans
-          </button>
-        </p>
-      </Card>
-    </div>
-  );
-}
+import { time } from "../../lib/format";
+import { CopyField, Out, Step, useAction } from "../parts";
 interface Integrations {
   razorpay: {
     status: string | null;
@@ -244,7 +27,6 @@ interface Integrations {
   meta: {
     status: string | null;
     lastError: string | null;
-    lastWebhookAt: string | null;
     appId: string;
     webhookUrl: string;
     verifyToken: string | null;
@@ -263,19 +45,50 @@ const save = (name: string, values: unknown) =>
     method: "PATCH",
     body: JSON.stringify(values),
   });
+/** A key that is never shown again after saving. Leaving it empty keeps the saved one. */
+function Secret({
+  label,
+  name,
+  saved,
+  className,
+}: {
+  label: string;
+  name: string;
+  saved: boolean;
+  className?: string;
+}) {
+  return (
+    <Field
+      label={label}
+      className={className}
+      hint={saved ? "Saved. Leave it empty to keep it." : undefined}
+    >
+      <Input
+        name={name}
+        type="password"
+        autoComplete="off"
+        required={!saved}
+        placeholder={saved ? "••••••••" : undefined}
+      />
+    </Field>
+  );
+}
 export function PaymentSetup() {
-  const saved = useIntegrations();
-  const keys = useAction("admin", "billing", "pricing"),
-    details = useAction("admin", "billing", "pricing");
-  if (saved.error) return <Alert>{saved.error.message}</Alert>;
-  if (!saved.data) return <p role="status">Loading…</p>;
+  const saved = useIntegrations(),
+    { busy, run, problem } = useAction("admin", "billing", "pricing");
+  if (!saved.data)
+    return saved.error ? (
+      <Alert>{saved.error.message}</Alert>
+    ) : (
+      <Loading label="Loading the payment setup" />
+    );
   const { razorpay, business } = saved.data,
     live = razorpay.keyId.startsWith("rzp_live_");
   return (
-    <div className="space-y-6">
+    <div className="max-w-4xl space-y-6">
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Razorpay</h2>
+          <h2 className="text-xl font-extrabold">Razorpay</h2>
           {razorpay.status ? (
             <Status tone={live ? "good" : "warning"}>
               {live ? "Connected, live" : "Connected, test mode"}
@@ -284,11 +97,11 @@ export function PaymentSetup() {
             <Status tone="plain">Not connected</Status>
           )}
         </div>
-        <p className="mb-6 mt-2 text-sm text-slate-500">
+        <p className="mb-7 mt-1 text-sm leading-relaxed text-muted">
           Razorpay collects the money and sends it to your bank account. Clients
           pay by UPI, card or net banking, and plans renew by themselves.
         </p>
-        <ol className="space-y-7">
+        <ol className="space-y-8">
           <Step number={1} title="Get your keys">
             <p>
               Sign in to{" "}
@@ -302,24 +115,24 @@ export function PaymentSetup() {
           </Step>
           <Step number={2} title="Paste them here">
             <form
-              className="grid gap-4 sm:grid-cols-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const target = e.currentTarget,
+              className="grid gap-4 pt-2 text-ink sm:grid-cols-2"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const target = event.currentTarget,
                   form = new FormData(target);
-                void keys
-                  .run(async () => {
+                if (
+                  await run(async () => {
                     await save("razorpay", {
                       keyId: text(form, "keyId"),
                       keySecret: text(form, "keySecret") || undefined,
                     });
                     return "Razorpay accepted the keys. Clients can now pay online.";
                   })
-                  .then((ok) => ok && target.reset());
+                )
+                  target.reset();
               }}
             >
-              <label>
-                Key ID
+              <Field label="Key ID">
                 <Input
                   key={razorpay.keyId}
                   name="keyId"
@@ -328,24 +141,15 @@ export function PaymentSetup() {
                   autoComplete="off"
                   required
                 />
-              </label>
-              <label>
-                Key Secret
-                <Input
-                  name="keySecret"
-                  type="password"
-                  autoComplete="off"
-                  required={!razorpay.status}
-                  placeholder={
-                    razorpay.status ? "Saved. Leave empty to keep it" : ""
-                  }
-                />
-              </label>
-              <div className="space-y-3 sm:col-span-2">
-                {keys.feedback}
-                <Button disabled={keys.busy}>
-                  {keys.busy ? "Checking with Razorpay…" : "Check and save"}
-                </Button>
+              </Field>
+              <Secret
+                label="Key Secret"
+                name="keySecret"
+                saved={!!razorpay.status}
+              />
+              <div className="space-y-4 sm:col-span-2">
+                {problem}
+                <Button loading={busy}>Check and save</Button>
               </div>
             </form>
           </Step>
@@ -361,8 +165,10 @@ export function PaymentSetup() {
                   tick every event that starts with <code>subscription.</code>{" "}
                   and <code>payment_link.</code>
                 </p>
-                <CopyField label="Webhook URL" value={razorpay.webhookUrl} />
-                <CopyField label="Secret" value={razorpay.webhookSecret} />
+                <div className="space-y-4 py-2 text-ink">
+                  <CopyField label="Webhook URL" value={razorpay.webhookUrl} />
+                  <CopyField label="Secret" value={razorpay.webhookSecret} />
+                </div>
                 <p>
                   {razorpay.lastWebhookAt
                     ? `Working. Last update received ${time(razorpay.lastWebhookAt)}.`
@@ -375,87 +181,91 @@ export function PaymentSetup() {
           </Step>
         </ol>
       </Card>
-      <Card>
-        <h2 className="text-lg font-semibold">Your business details</h2>
-        <p className="mb-5 mt-2 text-sm text-slate-500">
-          Printed on every receipt.
-        </p>
-        <form
-          key={JSON.stringify(business)}
-          className="grid gap-4 sm:grid-cols-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const form = new FormData(e.currentTarget);
-            void details.run(async () => {
-              await save("business", {
-                legalName: text(form, "legalName"),
-                gstin: text(form, "gstin"),
-                address: text(form, "address"),
-                taxPercent: Number(form.get("taxPercent")),
-              });
-              return "Business details saved.";
-            });
-          }}
-        >
-          <label>
-            Business name
-            <Input
-              name="legalName"
-              defaultValue={business.legalName}
-              maxLength={150}
-              required
-            />
-          </label>
-          <label>
-            GSTIN (leave empty if not registered)
-            <Input name="gstin" defaultValue={business.gstin} maxLength={15} />
-          </label>
-          <label className="sm:col-span-2">
-            Address
-            <textarea
-              className="input"
-              name="address"
-              rows={3}
-              defaultValue={business.address}
-              maxLength={500}
-              required
-            />
-          </label>
-          <label>
-            GST added to every price (%)
-            <Input
-              name="taxPercent"
-              type="number"
-              min={0}
-              max={50}
-              step="0.01"
-              defaultValue={business.taxPercent}
-              required
-            />
-          </label>
-          <p className="self-center text-sm text-slate-500">
-            Enter 18 if you are GST registered, or 0 if you are not. Check with
-            your accountant. A change applies to new payments only.
-          </p>
-          <div className="space-y-3 sm:col-span-2">
-            {details.feedback}
-            <Button disabled={details.busy}>Save business details</Button>
-          </div>
-        </form>
-      </Card>
+      <BusinessDetails key={JSON.stringify(business)} business={business} />
     </div>
   );
 }
-export function WhatsAppSetup() {
-  const saved = useIntegrations();
-  const { busy, run, feedback } = useAction("admin");
-  const [showManual, setShowManual] = useState(false);
-  if (saved.error) return <Alert>{saved.error.message}</Alert>;
-  if (!saved.data) return <p role="status">Loading…</p>;
-  const { meta } = saved.data;
-  const manual = showManual || meta.status === "WEBHOOK_PENDING";
+function BusinessDetails({ business }: { business: BusinessSettings }) {
+  const { busy, run, problem } = useAction("admin", "billing", "pricing");
   return (
-    <div className="space-y-6">
+    <Card>
+      <h2 className="text-xl font-extrabold">Your business details</h2>
+      <p className="mb-6 mt-1 text-sm text-muted">Printed on every receipt.</p>
+      <form
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          void run(async () => {
+            await save("business", {
+              legalName: text(form, "legalName"),
+              gstin: text(form, "gstin"),
+              address: text(form, "address"),
+              taxPercent: Number(form.get("taxPercent")),
+            });
+            return "Business details saved.";
+          });
+        }}
+      >
+        <Field label="Business name">
+          <Input
+            name="legalName"
+            defaultValue={business.legalName}
+            maxLength={150}
+            autoComplete="organization"
+            required
+          />
+        </Field>
+        <Field label="GSTIN" hint="Leave it empty if you are not registered.">
+          <Input name="gstin" defaultValue={business.gstin} maxLength={15} />
+        </Field>
+        <Field label="Address" className="sm:col-span-2">
+          <Textarea
+            name="address"
+            rows={3}
+            defaultValue={business.address}
+            maxLength={500}
+            autoComplete="street-address"
+            required
+          />
+        </Field>
+        <Field
+          label="GST added to every price (%)"
+          hint="18 if you are GST registered, or 0 if you are not. Check with your accountant. It counts for new payments only."
+          className="sm:col-span-2 sm:max-w-md"
+        >
+          <Input
+            name="taxPercent"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={50}
+            step="0.01"
+            defaultValue={business.taxPercent}
+            required
+          />
+        </Field>
+        <div className="space-y-4 sm:col-span-2">
+          {problem}
+          <Button loading={busy}>Save business details</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+export function WhatsAppSetup() {
+  const saved = useIntegrations(),
+    { busy, run, problem } = useAction("admin");
+  const [showDetails, setShowDetails] = useState(false);
+  if (!saved.data)
+    return saved.error ? (
+      <Alert>{saved.error.message}</Alert>
+    ) : (
+      <Loading label="Loading the WhatsApp setup" />
+    );
+  const { meta } = saved.data;
+  return (
+    <div className="max-w-4xl space-y-6">
       <Notice>
         <b>Most clients should use their own Meta app.</b> It works without
         Meta’s approval, and Meta bills the client. This page is for using{" "}
@@ -465,8 +275,8 @@ export function WhatsAppSetup() {
         your app (App Review, Advanced access).
       </Notice>
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Your Meta app</h2>
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-extrabold">Your Meta app</h2>
           <Status
             tone={
               meta.status === "ACTIVE"
@@ -483,7 +293,7 @@ export function WhatsAppSetup() {
                 : "Not connected"}
           </Status>
         </div>
-        <ol className="mt-6 space-y-7">
+        <ol className="space-y-8">
           <Step number={1} title="Create the app">
             <p>
               Open{" "}
@@ -506,25 +316,27 @@ export function WhatsAppSetup() {
           </Step>
           <Step number={3} title="Paste the details here">
             <form
-              className="grid gap-4 sm:grid-cols-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const target = e.currentTarget,
+              className="grid gap-4 pt-2 text-ink sm:grid-cols-2"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const target = event.currentTarget,
                   form = new FormData(target);
-                void run(async () => {
-                  const result = await save("meta", {
-                    appId: text(form, "appId"),
-                    appSecret: text(form, "appSecret") || undefined,
-                    systemToken: text(form, "systemToken") || undefined,
-                  });
-                  return result.meta.status === "ACTIVE"
-                    ? "Your Meta app is connected. You can now add numbers under Businesses."
-                    : "Saved. Finish the last step below.";
-                }).then((ok) => ok && target.reset());
+                if (
+                  await run(async () => {
+                    const result = await save("meta", {
+                      appId: text(form, "appId"),
+                      appSecret: text(form, "appSecret") || undefined,
+                      systemToken: text(form, "systemToken") || undefined,
+                    });
+                    return result.meta.status === "ACTIVE"
+                      ? "Your Meta app is connected. You can now add numbers for your clients."
+                      : "Saved. Finish the last step.";
+                  })
+                )
+                  target.reset();
               }}
             >
-              <label>
-                App ID
+              <Field label="App ID">
                 <Input
                   key={meta.appId}
                   name="appId"
@@ -533,58 +345,46 @@ export function WhatsAppSetup() {
                   autoComplete="off"
                   required
                 />
-              </label>
-              <label>
-                App secret
-                <Input
-                  name="appSecret"
-                  type="password"
-                  autoComplete="off"
-                  required={!meta.status}
-                  placeholder={
-                    meta.status ? "Saved. Leave empty to keep it" : ""
-                  }
-                />
-              </label>
-              <label className="sm:col-span-2">
-                Permanent access token
-                <Input
-                  name="systemToken"
-                  type="password"
-                  autoComplete="off"
-                  required={!meta.status}
-                  placeholder={
-                    meta.status ? "Saved. Leave empty to keep it" : ""
-                  }
-                />
-              </label>
-              <div className="space-y-3 sm:col-span-2">
-                {feedback}
+              </Field>
+              <Secret
+                label="App secret"
+                name="appSecret"
+                saved={!!meta.status}
+              />
+              <Secret
+                label="Permanent access token"
+                name="systemToken"
+                saved={!!meta.status}
+                className="sm:col-span-2"
+              />
+              <div className="space-y-4 sm:col-span-2">
+                {problem}
                 {meta.lastError && <Alert>{meta.lastError}</Alert>}
-                <Button disabled={busy}>
-                  {busy ? "Checking with Meta…" : "Check and save"}
-                </Button>
+                <Button loading={busy}>Check and save</Button>
               </div>
             </form>
           </Step>
           {meta.verifyToken && (
             <Step number={4} title="Message delivery">
-              {manual ? (
+              {showDetails || meta.status === "WEBHOOK_PENDING" ? (
                 <>
                   <p>
                     In your Meta app open <b>WhatsApp → Configuration</b>, paste
                     these under Webhook, press <b>Verify and save</b>, and
                     subscribe to <b>messages</b>.
                   </p>
-                  <CopyField label="Callback URL" value={meta.webhookUrl} />
-                  <CopyField label="Verify token" value={meta.verifyToken} />
+                  <div className="space-y-4 pt-2 text-ink">
+                    <CopyField label="Callback URL" value={meta.webhookUrl} />
+                    <CopyField label="Verify token" value={meta.verifyToken} />
+                  </div>
                 </>
               ) : (
                 <p>
                   Set up automatically.{" "}
                   <button
-                    className="font-medium text-blue-600"
-                    onClick={() => setShowManual(true)}
+                    type="button"
+                    className="cursor-pointer font-semibold text-link underline underline-offset-2"
+                    onClick={() => setShowDetails(true)}
                   >
                     Show the details
                   </button>

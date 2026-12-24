@@ -15,16 +15,16 @@ export function UsageBar({
   used: number;
   limit: number;
   note?: string;
-  /** Red when full: running out stops the chatbot. Other limits only block adding more. */
+  /** Running out stops the chatbot, so it is marked early. Other limits only block adding more. */
   critical?: boolean;
 }) {
   const percent = limit ? Math.min(100, Math.round((used / limit) * 100)) : 100;
   const colour =
-    critical && percent >= 100
-      ? "bg-bad"
-      : percent >= 80
-        ? "bg-warn"
-        : "bg-link";
+    !critical || percent < 80
+      ? "bg-link"
+      : percent < 100
+        ? "bg-warn-mark"
+        : "bg-bad";
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3 text-sm">

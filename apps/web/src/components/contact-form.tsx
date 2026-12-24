@@ -58,7 +58,10 @@ export function ContactForm({
             const { id } = contact
               ? await api<ContactRecord>(`/contacts/${contact.id}`, {
                   method: "PATCH",
-                  body: JSON.stringify({ ...data, email: text("email") || null }),
+                  body: JSON.stringify({
+                    ...data,
+                    email: text("email") || null,
+                  }),
                 })
               : await post<ContactRecord>("/contacts", {
                   ...data,

@@ -1,24 +1,25 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { tenantSchema, canManage } from "@portalflow/shared";
-import { Button, Input, Card, Alert } from "@portalflow/ui";
+import { canManage, tenantSchema } from "@portalflow/shared";
+import { Button, Card, Field, Input, PageHeader, Select } from "@portalflow/ui";
+import { useAction } from "../../../components/parts";
 import { useIdentity } from "../../../components/workspace";
 import { api, post } from "../../../lib/api";
 export default function Settings() {
   const me = useIdentity(),
-    client = useQueryClient();
-  const [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
-    [name, setName] = useState(""),
-    [busy, setBusy] = useState(false);
+    client = useQueryClient(),
+    manager = canManage(me.role),
+    details = useAction(),
+    another = useAction("workspaces");
+  const [name, setName] = useState("");
   const {
     register,
     handleSubmit,
-    formState: { isSubmitting, errors },
+    formState: { errors, isDirty },
   } = useForm<z.infer<typeof tenantSchema>>({
     resolver: zodResolver(tenantSchema),
     values: {
@@ -27,117 +28,99 @@ export default function Settings() {
       language: me.tenant.language as "en" | "ta" | "hi",
     },
   });
+  const zones = useMemo(
+    () => [
+      ...new Set([
+        "Asia/Kolkata",
+        me.tenant.timezone,
+        ...Intl.supportedValuesOf("timeZone"),
+      ]),
+    ],
+    [me.tenant.timezone],
+  );
   return (
     <>
-      <h1 className="mb-8 text-3xl font-bold">Workspace settings</h1>
-      {error && <Alert>{error}</Alert>}
-      {notice && (
-        <p role="status" className="mb-4 text-green-700">
-          {notice}
-        </p>
-      )}
-      <div className="grid gap-6 md:grid-cols-2">
+      <PageHeader title="Settings" />
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-6 text-lg font-semibold">Business profile</h2>
+          <h2 className="text-lg font-bold">Your business</h2>
           <form
-            className="space-y-5"
-            onSubmit={handleSubmit(async (values) => {
-              setError("");
-              try {
+            className="mt-5 space-y-5"
+            onSubmit={handleSubmit((values) =>
+              details.run(async () => {
                 await api("/tenants/current", {
                   method: "PATCH",
                   body: JSON.stringify(values),
                 });
                 await client.invalidateQueries();
-                setNotice("Workspace updated.");
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "Update failed");
-              }
-            })}
+                return "Workspace updated.";
+              }),
+            )}
           >
-            <div>
-              <label htmlFor="business-name">Workspace name</label>
+            <Field
+              label="Workspace name"
+              hint="Your team sees this name, and so do people you invite."
+              error={errors.name?.message}
+            >
               <Input
-                id="business-name"
+                maxLength={100}
+                disabled={!manager}
                 {...register("name")}
-                disabled={!canManage(me.role)}
               />
-              {errors.name && (
-                <p className="text-sm text-red-600">{errors.name.message}</p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="timezone">Timezone</label>
-              <Input
-                id="timezone"
-                {...register("timezone")}
-                disabled={!canManage(me.role)}
-              />
-              {errors.timezone && (
-                <p className="text-sm text-red-600">
-                  {errors.timezone.message}
-                </p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="language">Preferred language</label>
-              <select
-                id="language"
-                className="input"
-                {...register("language")}
-                disabled={!canManage(me.role)}
-              >
-                <option value="en">English</option>
-                <option value="ta">Tamil (translation pending)</option>
-                <option value="hi">Hindi (translation pending)</option>
-              </select>
-            </div>
-            <p className="text-sm text-slate-500">
-              Default currency: {me.tenant.currency}
-            </p>
-            {canManage(me.role) && (
-              <Button disabled={isSubmitting}>
-                {isSubmitting ? "Saving…" : "Save changes"}
+            </Field>
+            <Field
+              label="Time zone"
+              hint="Used for the times on every page and for counting your monthly messages."
+              error={errors.timezone?.message}
+            >
+              <Select disabled={!manager} {...register("timezone")}>
+                {zones.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone === "Asia/Kolkata"
+                      ? "India (Asia/Kolkata)"
+                      : zone.replaceAll("_", " ")}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {details.problem}
+            {manager && (
+              <Button loading={details.busy} disabled={!isDirty}>
+                Save changes
               </Button>
             )}
           </form>
         </Card>
         <Card>
-          <h2 className="mb-3 text-lg font-semibold">
-            Create another workspace
-          </h2>
-          <p className="mb-6 text-sm text-slate-500">
-            Workspaces have independent memberships and settings.
+          <h2 className="text-lg font-bold">Another business</h2>
+          <p className="mt-1 text-sm leading-relaxed text-muted">
+            A second workspace has its own team, chatbots, number and plan. You
+            switch between them at the top of the menu.
           </p>
           <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              setError("");
-              try {
-                await post("/tenants", { name });
+            className="mt-5 space-y-5"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (
+                await another.run(async () => {
+                  await post("/tenants", { name });
+                  return "Workspace created. Choose it at the top of the menu.";
+                })
+              )
                 setName("");
-                await client.invalidateQueries({ queryKey: ["workspaces"] });
-                setNotice(
-                  "Workspace created. Select it in the workspace switcher.",
-                );
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "Create failed");
-              } finally {
-                setBusy(false);
-              }
             }}
           >
-            <label htmlFor="new-workspace">New workspace name</label>
-            <Input
-              id="new-workspace"
-              required
-              minLength={2}
-              maxLength={100}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Button className="mt-4" disabled={busy}>
+            <Field label="New workspace name">
+              <Input
+                required
+                minLength={2}
+                maxLength={100}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+            {another.problem}
+            <Button variant="outline" loading={another.busy}>
               Create workspace
             </Button>
           </form>

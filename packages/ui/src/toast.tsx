@@ -1,6 +1,8 @@
 "use client";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { CircleCheck, X } from "lucide-react";
+import { useTopWindow } from "./dialog";
 /** One short message at a time says that something worked. Problems stay next to the form. */
 let current: { id: number; text: string } | null = null,
   timer: ReturnType<typeof setTimeout> | undefined,
@@ -26,7 +28,8 @@ export function Toaster() {
     () => current,
     () => null,
   );
-  return (
+  const top = useTopWindow();
+  const message = (
     <div
       role="status"
       className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex justify-center lg:bottom-6 print:hidden"
@@ -54,4 +57,5 @@ export function Toaster() {
       )}
     </div>
   );
+  return top ? createPortal(message, top) : message;
 }

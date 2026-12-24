@@ -3,6 +3,24 @@ import * as React from "react";
 import { X } from "lucide-react";
 import { Button } from "./button";
 import { cn } from "./cn";
+/** The windows that are open now, the top one last. */
+let windows: HTMLDialogElement[] = [];
+const watchers = new Set<() => void>();
+function setWindows(next: HTMLDialogElement[]) {
+  windows = next;
+  watchers.forEach((watcher) => watcher());
+}
+const watch = (watcher: () => void) => {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+};
+/** Everything outside the top window is switched off by the browser, so messages go inside it. */
+export const useTopWindow = () =>
+  React.useSyncExternalStore(
+    watch,
+    () => windows.at(-1),
+    () => undefined,
+  );
 /**
  * A window above the page. Built on the browser's own <dialog>, which keeps the keyboard
  * inside, closes with Escape and returns to the button that opened it.
@@ -21,9 +39,13 @@ export function Dialog({
   const ref = React.useRef<HTMLDialogElement>(null),
     heading = React.useId();
   React.useLayoutEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
+    const dialog = ref.current!;
+    dialog.showModal();
+    setWindows([...windows, dialog]);
+    return () => {
+      setWindows(windows.filter((open) => open !== dialog));
+      dialog.close();
+    };
   }, []);
   return (
     <dialog

@@ -1,14 +1,32 @@
 "use client";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Building2, Plus } from "lucide-react";
 import type { PlanRecord, SubscriptionSummary } from "@portalflow/shared";
-import { Alert, Button, Card, Input } from "@portalflow/ui";
+import {
+  Alert,
+  Button,
+  Cell,
+  Dialog,
+  Empty,
+  Field,
+  Input,
+  Loading,
+  Notice,
+  Row,
+  Select,
+  Status,
+  Table,
+} from "@portalflow/ui";
 import { api, post } from "../../lib/api";
 import { count, day, rupees } from "../../lib/format";
+import { Avatar } from "../avatar";
+import { Chips } from "../filters";
+import { Listing, useList } from "../listing";
 import { Numbers } from "../numbers";
-import { Status, useAction } from "../parts";
+import { useAction } from "../parts";
 import { SubscriptionEditor } from "../subscription-editor";
-export interface Business {
+interface Business {
   id: string;
   name: string;
   suspendedAt: string | null;
@@ -22,184 +40,232 @@ export interface Business {
   } | null;
   connections: { displayPhone: string; status: string }[];
 }
-export function AddClient() {
-  const { busy, run, feedback } = useAction("admin");
-  const [open, setOpen] = useState(false);
-  if (!open)
+function planOf({ subscription: sub }: Business) {
+  if (!sub) return "Free";
+  return new Date(sub.expiresAt) > new Date()
+    ? `${sub.planName}, until ${day(sub.expiresAt)}`
+    : `Free (${sub.planName} ended ${day(sub.expiresAt)})`;
+}
+function State({ business }: { business: Business }) {
+  const { suspendedAt, subscription: sub } = business;
+  if (suspendedAt) return <Status tone="bad">Suspended</Status>;
+  if (sub && sub.status !== "ACTIVE")
     return (
-      <div className="space-y-3">
-        <Button onClick={() => setOpen(true)}>Add a client</Button>
-        {feedback}
-      </div>
+      <Status tone="warning">
+        {sub.status === "PAUSED" ? "Paused" : "Stopped"}
+      </Status>
     );
+  return <Status tone="good">Active</Status>;
+}
+export function Clients() {
+  const list = useList<Business>(["admin", "businesses"], "/admin/tenants");
+  const [adding, setAdding] = useState(false),
+    [open, setOpen] = useState<Business | null>(null);
+  // The window shows what was just saved, not what it was opened with.
+  const current =
+    open && (list.items.find((business) => business.id === open.id) ?? open);
   return (
-    <Card>
-      <h2 className="text-lg font-semibold">Add a client</h2>
-      <p className="mb-5 mt-1 text-sm text-slate-500">
-        They get an email with a link to set their own password. The link works
-        for 7 days. They start on the free plan.
-      </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-xl text-sm leading-relaxed text-muted">
+          Every business that signed up, and every client you added yourself.
+        </p>
+        <Button onClick={() => setAdding(true)}>
+          <Plus aria-hidden size={18} />
+          Add a client
+        </Button>
+      </div>
+      <Listing
+        list={list}
+        label="Search clients"
+        placeholder="Search by business name"
+        nouns={["client", "clients"]}
+        empty={
+          <Empty icon={<Building2 size={26} />} title="No client found">
+            Try a part of the name.
+          </Empty>
+        }
+      >
+        {!!list.items.length && (
+          <Table
+            label="Clients"
+            head={["Client", "Plan", "WhatsApp number", "Status", ""]}
+          >
+            {list.items.map((business) => (
+              <Row key={business.id}>
+                <Cell>
+                  <div className="flex items-center gap-3">
+                    <Avatar name={business.name} />
+                    <div className="min-w-0">
+                      <p className="font-semibold wrap-anywhere">
+                        {business.name}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {count(business._count.contacts)}{" "}
+                        {business._count.contacts === 1
+                          ? "contact"
+                          : "contacts"}
+                      </p>
+                    </div>
+                  </div>
+                </Cell>
+                <Cell label="Plan">{planOf(business)}</Cell>
+                <Cell label="WhatsApp number">
+                  {business.connections.length ? (
+                    business.connections.map((number) => (
+                      <p key={number.displayPhone}>
+                        {number.displayPhone}
+                        {number.status !== "ACTIVE" && (
+                          <span className="block text-xs text-warn">
+                            Needs attention
+                          </span>
+                        )}
+                      </p>
+                    ))
+                  ) : (
+                    <span className="text-muted">Not connected</span>
+                  )}
+                </Cell>
+                <Cell>
+                  <State business={business} />
+                </Cell>
+                <Cell className="md:text-right">
+                  <Button
+                    variant="outline"
+                    size="small"
+                    aria-label={`Manage ${business.name}`}
+                    onClick={() => setOpen(business)}
+                  >
+                    Manage
+                  </Button>
+                </Cell>
+              </Row>
+            ))}
+          </Table>
+        )}
+      </Listing>
+      {adding && <AddClient onClose={() => setAdding(false)} />}
+      {current && (
+        <ClientWindow business={current} onClose={() => setOpen(null)} />
+      )}
+    </div>
+  );
+}
+function AddClient({ onClose }: { onClose: () => void }) {
+  const { busy, run, problem } = useAction("admin");
+  return (
+    <Dialog title="Add a client" onClose={onClose}>
       <form
-        className="grid gap-4 sm:grid-cols-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = new FormData(e.currentTarget);
-          void run(async () => {
-            const email = String(form.get("ownerEmail"));
-            await post("/admin/tenants", {
-              workspaceName: String(form.get("workspaceName")),
-              ownerName: String(form.get("ownerName")),
-              ownerEmail: email,
-            });
-            setOpen(false);
-            return `Client added. An email is on its way to ${email}.`;
-          });
+        className="space-y-5"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget),
+            email = String(form.get("ownerEmail"));
+          if (
+            await run(async () => {
+              await post("/admin/tenants", {
+                workspaceName: String(form.get("workspaceName")),
+                ownerName: String(form.get("ownerName")),
+                ownerEmail: email,
+              });
+              return `Client added. An email is on its way to ${email}.`;
+            })
+          )
+            onClose();
         }}
       >
-        <label>
-          Client’s business name
-          <Input name="workspaceName" maxLength={100} required />
-        </label>
-        <label>
-          Owner’s name
+        <p className="text-sm leading-relaxed text-muted">
+          They get an email with a link to choose their own password. The link
+          works for 7 days. They start on the free plan.
+        </p>
+        <Field label="Client’s business name">
+          <Input name="workspaceName" maxLength={100} required autoFocus />
+        </Field>
+        <Field label="Owner’s name">
           <Input name="ownerName" maxLength={100} required />
-        </label>
-        <label>
-          Owner’s email
+        </Field>
+        <Field label="Owner’s email">
           <Input name="ownerEmail" type="email" maxLength={254} required />
-        </label>
-        <div className="space-y-3 sm:col-span-3">
-          {feedback}
-          <div className="flex gap-2">
-            <Button disabled={busy}>Add client</Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setOpen(false)}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
+        </Field>
+        {problem}
+        <Button className="w-full" loading={busy}>
+          Add client
+        </Button>
       </form>
-    </Card>
+    </Dialog>
   );
 }
 const panels = [
-  ["plan", "Manage plan access"],
-  ["number", "WhatsApp number"],
+  ["plan", "Plan and usage"],
   ["payment", "Record a payment"],
   ["messages", "Extra messages"],
-  ["status", "Suspend or reactivate"],
+  ["number", "WhatsApp number"],
+  ["status", "Suspend"],
 ] as const;
-export function ClientCard({ business }: { business: Business }) {
-  const [panel, setPanel] = useState<(typeof panels)[number][0] | null>(null);
-  const sub = business.subscription,
-    current = sub && new Date(sub.expiresAt) > new Date();
+type Panel = (typeof panels)[number][0];
+/** Everything the super admin can do for one client, in one window. */
+function ClientWindow({
+  business,
+  onClose,
+}: {
+  business: Business;
+  onClose: () => void;
+}) {
+  const [panel, setPanel] = useState<Panel>("plan"),
+    { _count: size } = business;
   return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold">{business.name}</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            {count(business._count.memberships)}{" "}
-            {business._count.memberships === 1 ? "member" : "members"} ·{" "}
-            {count(business._count.contacts)}{" "}
-            {business._count.contacts === 1 ? "contact" : "contacts"} ·{" "}
-            {count(business._count.conversations)}{" "}
-            {business._count.conversations === 1
-              ? "conversation"
-              : "conversations"}
-          </p>
-        </div>
-        <Status
-          tone={
-            business.suspendedAt
-              ? "bad"
-              : sub && sub.status !== "ACTIVE"
-                ? "warning"
-                : "good"
-          }
-        >
-          {business.suspendedAt
-            ? "Suspended"
-            : sub && sub.status !== "ACTIVE"
-              ? sub.status === "PAUSED"
-                ? "Paused"
-                : "Stopped"
-              : "Active"}
-        </Status>
+    <Dialog wide title={business.name} onClose={onClose}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+        <State business={business} />
+        <span>
+          {count(size.memberships)}{" "}
+          {size.memberships === 1 ? "person" : "people"}, {count(size.contacts)}{" "}
+          {size.contacts === 1 ? "contact" : "contacts"},{" "}
+          {count(size.conversations)}{" "}
+          {size.conversations === 1 ? "chat" : "chats"},{" "}
+          {count(business.messageCredits)} extra messages
+        </span>
       </div>
-      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="text-slate-500">Plan</dt>
-          <dd>
-            {current
-              ? `${sub.planName}, until ${day(sub.expiresAt)}`
-              : sub
-                ? `Free (${sub.planName} ended ${day(sub.expiresAt)})`
-                : "Free"}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">WhatsApp number</dt>
-          <dd>
-            {business.connections.length
-              ? business.connections
-                  .map(
-                    (c) =>
-                      `${c.displayPhone}${c.status === "ACTIVE" ? "" : " (needs attention)"}`,
-                  )
-                  .join(", ")
-              : "Not connected"}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Extra messages</dt>
-          <dd>{count(business.messageCredits)}</dd>
-        </div>
-      </dl>
-      <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-        {panels.map(([id, label]) => (
-          <Button
-            key={id}
-            variant={panel === id ? "default" : "outline"}
-            aria-expanded={panel === id}
-            onClick={() => setPanel(panel === id ? null : id)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      {panel && (
-        <div className="mt-5">
-          {panel === "plan" && <SubscriptionEditor tenantId={business.id} />}
-          {panel === "number" && (
-            <Numbers
-              path={`/admin/tenants/${business.id}/connections`}
-              queryKey={["admin", "connections", business.id]}
-              allowPlatform
-            />
-          )}
-          {panel === "payment" && <OfflinePayment business={business} />}
-          {panel === "messages" && <ExtraMessages business={business} />}
-          {panel === "status" && <Suspend business={business} />}
-        </div>
+      <Chips
+        label="What to change"
+        className="-mx-5 my-5 px-5 sm:-mx-6 sm:px-6"
+        options={panels.map(([id, title]) =>
+          id === "status" && business.suspendedAt
+            ? ([id, "Reactivate"] as const)
+            : ([id, title] as const),
+        )}
+        value={panel}
+        onChange={setPanel}
+      />
+      {panel === "plan" && <SubscriptionEditor tenantId={business.id} />}
+      {panel === "payment" && <OfflinePayment business={business} />}
+      {panel === "messages" && <ExtraMessages business={business} />}
+      {panel === "number" && (
+        <Numbers
+          path={`/admin/tenants/${business.id}/connections`}
+          queryKey={["admin", "connections", business.id]}
+          allowPlatform
+        />
       )}
-    </Card>
+      {panel === "status" && <Suspend business={business} />}
+    </Dialog>
   );
 }
 function OfflinePayment({ business }: { business: Business }) {
-  const { busy, run, feedback } = useAction("admin");
+  const { busy, run, problem } = useAction("admin");
   const [planId, setPlanId] = useState(""),
     [interval, setInterval] = useState<"MONTHLY" | "YEARLY">("MONTHLY");
   const plans = useQuery({
     queryKey: ["admin", "plans"],
     queryFn: () => api<PlanRecord[]>("/admin/plans"),
   });
-  if (plans.error) return <Alert>{plans.error.message}</Alert>;
-  if (!plans.data) return <p role="status">Loading plans…</p>;
-  const plan = plans.data.find((p) => p.id === planId);
+  if (!plans.data)
+    return plans.error ? (
+      <Alert>{plans.error.message}</Alert>
+    ) : (
+      <Loading label="Loading plans" />
+    );
+  const plan = plans.data.find((offer) => offer.id === planId);
   const price = plan
     ? interval === "MONTHLY"
       ? plan.monthlyPaise
@@ -208,74 +274,78 @@ function OfflinePayment({ business }: { business: Business }) {
   return (
     <form
       className="grid gap-4 sm:grid-cols-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const target = e.currentTarget,
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const target = event.currentTarget,
           form = new FormData(target);
-        void run(async () => {
-          const summary = await post<SubscriptionSummary>(
-            `/admin/tenants/${business.id}/payments`,
-            {
-              planId,
-              interval,
-              basePaise: Math.round(Number(form.get("amount")) * 100),
-              reference: String(form.get("reference")),
-            },
-          );
-          return `Payment saved. ${summary.planName} is on until ${day(summary.expiresAt)}.`;
-        }).then((ok) => ok && target.reset());
+        if (
+          await run(async () => {
+            const summary = await post<SubscriptionSummary>(
+              `/admin/tenants/${business.id}/payments`,
+              {
+                planId,
+                interval,
+                basePaise: Math.round(Number(form.get("amount")) * 100),
+                reference: String(form.get("reference")),
+              },
+            );
+            return `Payment saved. ${summary.planName} is on until ${day(summary.expiresAt)}.`;
+          })
+        )
+          target.reset();
       }}
     >
-      <p className="text-sm text-slate-500 sm:col-span-2">
+      <p className="text-sm leading-relaxed text-muted sm:col-span-2">
         For money you received yourself by cash, UPI or bank transfer. It turns
         the plan on at once and creates a receipt. Paying again for the same
         plan adds the time to the end.
       </p>
-      <label>
-        Plan
-        <select
-          className="input"
-          aria-label="Plan"
+      <Field label="Plan">
+        <Select
           value={planId}
-          onChange={(e) => setPlanId(e.target.value)}
+          onChange={(event) => setPlanId(event.target.value)}
           required
         >
           <option value="">Choose a plan</option>
           {plans.data
-            .filter((p) => !p.archived && !p.isDefault)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
+            .filter((offer) => !offer.archived && !offer.isDefault)
+            .map((offer) => (
+              <option key={offer.id} value={offer.id}>
+                {offer.name}
               </option>
             ))}
-        </select>
-      </label>
-      <label>
-        Paid for
-        <select
-          className="input"
-          aria-label="Paid for"
+        </Select>
+      </Field>
+      <Field label="Paid for">
+        <Select
           value={interval}
-          onChange={(e) => setInterval(e.target.value as "MONTHLY" | "YEARLY")}
+          onChange={(event) =>
+            setInterval(event.target.value as "MONTHLY" | "YEARLY")
+          }
         >
           <option value="MONTHLY">1 month</option>
           <option value="YEARLY">1 year</option>
-        </select>
-      </label>
-      <label>
-        Amount before GST (₹)
+        </Select>
+      </Field>
+      <Field
+        label="Amount before GST (₹)"
+        hint={
+          plan &&
+          `${plan.name} normally costs ${rupees(price)}. Your GST is added on the receipt.`
+        }
+      >
         <Input
           key={`${planId}:${interval}`}
           name="amount"
           type="number"
+          inputMode="decimal"
           min={0}
           step="0.01"
           defaultValue={plan ? price / 100 : ""}
           required
         />
-      </label>
-      <label>
-        Payment reference
+      </Field>
+      <Field label="Payment reference">
         <Input
           name="reference"
           placeholder="UPI number, cheque number or cash"
@@ -283,101 +353,96 @@ function OfflinePayment({ business }: { business: Business }) {
           maxLength={200}
           required
         />
-      </label>
-      <div className="space-y-3 sm:col-span-2">
-        {plan && (
-          <p className="text-sm text-slate-500">
-            {plan.name} normally costs {rupees(price)}. Your GST percentage is
-            added on the receipt.
-          </p>
-        )}
-        {feedback}
-        <Button disabled={busy}>Save payment</Button>
+      </Field>
+      <div className="space-y-4 sm:col-span-2">
+        {problem}
+        <Button loading={busy}>Save payment</Button>
       </div>
     </form>
   );
 }
 function ExtraMessages({ business }: { business: Business }) {
-  const { busy, run, feedback } = useAction("admin");
+  const { busy, run, problem } = useAction("admin");
   return (
     <form
       className="grid gap-4 sm:grid-cols-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const target = e.currentTarget,
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const target = event.currentTarget,
           form = new FormData(target);
-        void run(async () => {
-          const summary = await post<SubscriptionSummary>(
-            `/admin/tenants/${business.id}/credits`,
-            {
-              messages: Number(form.get("messages")),
-              reason: String(form.get("reason")),
-            },
-          );
-          return `Saved. ${business.name} now has ${count(summary.messages.credits)} extra messages.`;
-        }).then((ok) => ok && target.reset());
+        if (
+          await run(async () => {
+            const summary = await post<SubscriptionSummary>(
+              `/admin/tenants/${business.id}/credits`,
+              {
+                messages: Number(form.get("messages")),
+                reason: String(form.get("reason")),
+              },
+            );
+            return `Saved. ${business.name} now has ${count(summary.messages.credits)} extra messages.`;
+          })
+        )
+          target.reset();
       }}
     >
-      <p className="text-sm text-slate-500 sm:col-span-2">
+      <p className="text-sm leading-relaxed text-muted sm:col-span-2">
         Give messages for free, or enter a minus number to take some back. They
         are used after the monthly messages finish, and do not expire.
       </p>
-      <label>
-        Number of messages
+      <Field label="Number of messages">
         <Input name="messages" type="number" step={1} required />
-      </label>
-      <label>
-        Reason
+      </Field>
+      <Field label="Reason" hint="Kept in the history.">
         <Input name="reason" minLength={3} maxLength={500} required />
-      </label>
-      <div className="space-y-3 sm:col-span-2">
-        {feedback}
-        <Button disabled={busy}>Save extra messages</Button>
+      </Field>
+      <div className="space-y-4 sm:col-span-2">
+        {problem}
+        <Button loading={busy}>Save extra messages</Button>
       </div>
     </form>
   );
 }
 function Suspend({ business }: { business: Business }) {
-  const { busy, run, feedback } = useAction("admin");
-  const suspended = !!business.suspendedAt;
+  const { busy, run, problem } = useAction("admin"),
+    suspended = !!business.suspendedAt;
   return (
     <form
-      className="space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const target = e.currentTarget,
+      className="space-y-5"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const target = event.currentTarget,
           reason = String(new FormData(target).get("reason"));
         if (
-          !suspended &&
-          !window.confirm(
-            `Suspend ${business.name}? Everyone in it is signed out and the chatbot stops. Automatic payment is not cancelled. Do that under Manage plan access.`,
-          )
+          await run(async () => {
+            await api(`/admin/tenants/${business.id}/status`, {
+              method: "PATCH",
+              body: JSON.stringify({ suspended: !suspended, reason }),
+            });
+            return suspended
+              ? `${business.name} works again. Its people can sign in.`
+              : `${business.name} is suspended and everyone is signed out.`;
+          })
         )
-          return;
-        void run(async () => {
-          await api(`/admin/tenants/${business.id}/status`, {
-            method: "PATCH",
-            body: JSON.stringify({ suspended: !suspended, reason }),
-          });
-          return suspended
-            ? "Business reactivated. Members can sign in again."
-            : "Business suspended and everyone signed out.";
-        }).then((ok) => ok && target.reset());
+          target.reset();
       }}
     >
-      <label className="max-w-lg">
-        Reason
-        <Input
-          name="reason"
-          aria-label={`Reason for ${business.name}`}
-          required
-          minLength={3}
-          maxLength={500}
-        />
-      </label>
-      {feedback}
-      <Button disabled={busy} variant={suspended ? "outline" : "destructive"}>
-        {suspended ? "Reactivate" : "Suspend"}
+      {suspended ? (
+        <p className="text-sm leading-relaxed text-muted">
+          The people of this business can sign in again, and the chatbot answers
+          again.
+        </p>
+      ) : (
+        <Notice tone="warning">
+          Everyone in {business.name} is signed out and the chatbot stops. An
+          automatic payment goes on. Stop it under Plan and usage.
+        </Notice>
+      )}
+      <Field label="Reason" hint="Kept in the history." className="max-w-lg">
+        <Input name="reason" required minLength={3} maxLength={500} />
+      </Field>
+      {problem}
+      <Button loading={busy} variant={suspended ? "default" : "destructive"}>
+        {suspended ? "Reactivate" : "Suspend"} {business.name}
       </Button>
     </form>
   );

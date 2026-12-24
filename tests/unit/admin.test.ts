@@ -22,19 +22,21 @@ describe("admin input contracts", () => {
       planSchema.safeParse({ ...plan, tenantId: "injected" }).success,
     ).toBe(false);
   });
-  it("restricts brand configuration to public strings and a hex colour", () => {
+  it("restricts brand configuration to public strings and hex colours", () => {
     const value = {
       brandName: "PortalFlow",
-      primaryColor: "#2563EB",
+      primaryColor: "#293E95",
+      accentColor: "#ACDA21",
       supportEmail: "support@example.com",
     };
     expect(configurationSchema.safeParse(value).success).toBe(true);
-    expect(
-      configurationSchema.safeParse({
-        ...value,
-        primaryColor: "red;display:none",
-      }).success,
-    ).toBe(false);
+    for (const colour of ["primaryColor", "accentColor"])
+      expect(
+        configurationSchema.safeParse({
+          ...value,
+          [colour]: "red;display:none",
+        }).success,
+      ).toBe(false);
     expect(
       configurationSchema.safeParse({ ...value, secret: "no" }).success,
     ).toBe(false);

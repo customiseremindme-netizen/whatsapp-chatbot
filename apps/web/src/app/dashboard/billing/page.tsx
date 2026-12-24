@@ -12,13 +12,23 @@ import {
   type PaymentRecord,
   type PlanOffer,
 } from "@portalflow/shared";
-import { Alert, Button, Card } from "@portalflow/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Cell,
+  Loading,
+  Notice,
+  PageHeader,
+  Row,
+  Status,
+  Table,
+  useConfirm,
+} from "@portalflow/ui";
 import { MetaCosts } from "../../../components/numbers";
 import {
-  Notice,
   Pager,
   paymentState,
-  Status,
   UsageBar,
   useAction,
 } from "../../../components/parts";
@@ -37,16 +47,21 @@ const sources = {
 export default function Billing() {
   const me = useIdentity(),
     client = useQueryClient(),
+    confirm = useConfirm(),
     manager = canManage(me.role),
     zone = me.tenant.timezone;
-  const { busy, run, feedback } = useAction("billing", "subscription");
-  const [returned, setReturned] = useState<string | null>(null);
+  const { busy, run, problem } = useAction("billing", "subscription");
+  const [returned, setReturned] = useState<string | null>(null),
+    [chosen, setChosen] = useState<string | null>(null);
   const overview = useQuery({
     queryKey: ["billing", me.tenant.id],
     queryFn: () => api<BillingOverview>("/billing/overview"),
   });
   useEffect(() => {
-    setReturned(new URLSearchParams(window.location.search).get("checkout"));
+    const query = new URLSearchParams(window.location.search);
+    setReturned(query.get("checkout"));
+    // The plan that someone picked on the price page before they had an account.
+    setChosen(query.get("plan"));
   }, []);
   // The answer comes from the payment company through the server, never from the browser.
   const checkout = useQuery({
@@ -56,22 +71,30 @@ export default function Billing() {
     refetchInterval: (query) =>
       query.state.data && query.state.data.status !== "PENDING" ? false : 4000,
   });
-  const outcome = checkout.data?.status;
+  const outcome = checkout.data?.status,
+    paid = outcome === "ACTIVE" || outcome === "PAID";
   useEffect(() => {
     if (!outcome || outcome === "PENDING") return;
     void client.invalidateQueries({ queryKey: ["billing"] });
     void client.invalidateQueries({ queryKey: ["subscription"] });
     void client.invalidateQueries({ queryKey: ["payments"] });
   }, [outcome, client]);
-  if (overview.isPending) return <p role="status">Loading your plan…</p>;
   if (!overview.data)
     return (
-      <Alert>{overview.error?.message ?? "Unable to load your plan"}</Alert>
+      <>
+        <PageHeader title="Plan and usage" />
+        {overview.error ? (
+          <Alert>{overview.error.message}</Alert>
+        ) : (
+          <Loading label="Loading your plan" rows={4} />
+        )}
+      </>
     );
   const data = overview.data,
     plan = data.subscription,
     renewal = data.renewal,
-    canBuy = manager && data.paymentMode !== "NONE";
+    canBuy = manager && data.paymentMode !== "NONE",
+    tax = data.taxPercent ? ` + ${data.taxPercent}% GST` : "";
   const pay = (values: CheckoutValues) =>
     run(async () => {
       const started = await post<CheckoutRecord>("/billing/checkout", values);
@@ -86,7 +109,6 @@ export default function Billing() {
       setReturned(started.id);
       window.location.assign(started.url);
     });
-  const tax = data.taxPercent ? ` + ${data.taxPercent}% GST` : "";
   const buy = (offer: PlanOffer, interval: BillingInterval) => {
     if (offer.isDefault || !canBuy) return null;
     const same = offer.id === plan.planId;
@@ -98,13 +120,17 @@ export default function Billing() {
       !(same && renewal?.status === "PAST_DUE");
     return (
       <Button
+        className="w-full"
+        variant={offer.id === chosen ? "accent" : "default"}
         disabled={busy}
-        onClick={() => {
+        onClick={async () => {
           if (
             replaces &&
-            !window.confirm(
-              `${offer.name} starts today at its full price and replaces your current plan. Unused days on the current plan are not refunded. Continue?`,
-            )
+            !(await confirm({
+              title: `Change to ${offer.name} today?`,
+              text: `${offer.name} starts today at its full price and replaces your current plan. Unused days on the current plan are not refunded.`,
+              action: `Change to ${offer.name}`,
+            }))
           )
             return;
           void pay({ kind: "SUBSCRIPTION", planId: offer.id, interval });
@@ -114,202 +140,242 @@ export default function Billing() {
       </Button>
     );
   };
+  const order =
+    canBuy && !returned && plan.source === "FREE"
+      ? data.plans.find((offer) => offer.id === chosen && !offer.isDefault)
+      : undefined;
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold">Plan and usage</h1>
+      <PageHeader title="Plan and usage" />
       {data.testMode && canBuy && (
         <Notice tone="warning">
           Payments are in test mode. No real money is taken.
         </Notice>
       )}
-      {returned && outcome && (
-        <div
-          role="status"
-          className={`rounded-xl border p-4 text-sm ${
-            ["ACTIVE", "PAID"].includes(outcome)
-              ? "border-green-200 bg-green-50 text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-200"
-              : "border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
-          }`}
-        >
-          {["ACTIVE", "PAID"].includes(outcome)
-            ? `Payment received for ${checkout.data!.description}. It is ready to use.`
-            : outcome === "PENDING"
-              ? "Waiting for the payment to be confirmed. This page updates by itself. If you did not pay, you can leave it."
-              : "The payment did not go through and your plan has not changed. You can try again below."}
-        </div>
-      )}
+      <div aria-live="polite" className="empty:hidden">
+        {returned && outcome && (
+          <Notice tone={paid ? "good" : "warning"} className="enter">
+            {paid
+              ? `Payment received for ${checkout.data!.description}. It is ready to use.`
+              : outcome === "PENDING"
+                ? "Waiting for the payment to be confirmed. This page updates by itself. If you did not pay, you can leave it."
+                : "The payment did not go through and your plan has not changed. You can try again below."}
+          </Notice>
+        )}
+      </div>
       {!returned && data.pendingCheckout?.url && (
         <Notice>
           You have an unfinished payment for {data.pendingCheckout.description}{" "}
           ({rupees(data.pendingCheckout.totalPaise)}).{" "}
           <a
             href={data.pendingCheckout.url}
-            className="font-semibold text-blue-600"
+            className="font-semibold text-link underline underline-offset-2"
           >
             Finish payment
           </a>
         </Notice>
       )}
-      {feedback}
-      <Card>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-semibold">{plan.planName}</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {sources[plan.source]}
+      {problem}
+      {order && (
+        <Card className="enter flex flex-wrap items-center justify-between gap-5 border-link bg-tint">
+          <div className="max-w-lg">
+            <h2 className="text-xl font-extrabold">
+              Your plan, {order.name}, is one step away
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed">
+              {rupees(order.monthlyPaise)} a month{tax}. Pay by UPI, card or net
+              banking on the next page. You can cancel any time.
             </p>
           </div>
-          <Status tone={plan.active ? "good" : "bad"}>
-            {plan.active
-              ? "Active"
-              : plan.status === "PAUSED"
-                ? "Paused"
-                : "Stopped"}
-          </Status>
-        </div>
-        {!plan.active && (
-          <div className="mt-4">
-            <Alert>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="accent"
+              size="large"
+              loading={busy}
+              onClick={() =>
+                void pay({
+                  kind: "SUBSCRIPTION",
+                  planId: order.id,
+                  interval: "MONTHLY",
+                })
+              }
+            >
+              Go to payment
+            </Button>
+            <Button
+              variant="ghost"
+              size="large"
+              disabled={busy}
+              onClick={() => {
+                setChosen(null);
+                window.history.replaceState(null, "", "/dashboard/billing");
+              }}
+            >
+              Stay on the free plan
+            </Button>
+          </div>
+        </Card>
+      )}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+        <Card>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-extrabold">{plan.planName}</h2>
+              <p className="mt-1 text-sm text-muted">{sources[plan.source]}</p>
+            </div>
+            <Status tone={plan.active ? "good" : "bad"}>
+              {plan.active
+                ? "Active"
+                : plan.status === "PAUSED"
+                  ? "Paused"
+                  : "Stopped"}
+            </Status>
+          </div>
+          {!plan.active && (
+            <Alert className="mt-4">
               The chatbot and replies are off, but you can still read
               everything.{" "}
               {plan.status === "EXPIRED"
                 ? "Choose a plan below to turn them back on."
                 : "Contact support to turn them back on."}
             </Alert>
-          </div>
-        )}
-        {plan.previousPlanName && (
-          <div className="mt-4">
-            <Notice tone="warning">
+          )}
+          {plan.previousPlanName && (
+            <Notice tone="warning" className="mt-4">
               Your {plan.previousPlanName} plan ended, so you are on{" "}
               {plan.planName}. Nothing was deleted. Choose a plan below to
               continue.
             </Notice>
-          </div>
-        )}
-        {renewal?.status === "PAST_DUE" && (
-          <div className="mt-4">
-            <Notice tone="warning">
+          )}
+          {renewal?.status === "PAST_DUE" && (
+            <Notice tone="warning" className="mt-4">
               The last automatic payment did not go through. It will be tried
               again. Check your card or UPI, or choose your plan again below to
               pay now. The plan stays on until {day(plan.expiresAt, zone)}.
             </Notice>
-          </div>
-        )}
-        <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
-          {renewal && !renewal.cancelled ? (
-            <>
-              Next payment: {rupees(renewal.totalPaise)}
-              {renewal.nextPaymentAt &&
-                ` on ${day(renewal.nextPaymentAt, zone)}`}
-              , taken automatically every{" "}
-              {renewal.interval === "YEARLY" ? "year" : "month"}.
-            </>
-          ) : plan.expiresAt ? (
-            <>
-              {plan.cancelAtPeriodEnd
-                ? "Automatic payment is cancelled. The plan stays on until "
-                : "The plan is on until "}
-              {day(plan.expiresAt, zone)}.
-            </>
-          ) : (
-            "No payment is needed for this plan."
           )}
-        </p>
-        {manager && renewal && !renewal.cancelled && (
-          <Button
-            variant="outline"
-            className="mt-4"
-            disabled={busy}
-            onClick={() => {
-              if (
-                window.confirm(
-                  `Cancel automatic payment? ${plan.planName} stays on until ${day(renewal.nextPaymentAt, zone)}, then the workspace moves to the free plan.`,
-                )
-              )
-                void run(async () => {
-                  await post("/billing/cancel-renewal");
-                  return "Automatic payment cancelled. You will not be charged again.";
-                });
-            }}
-          >
-            Cancel automatic payment
-          </Button>
-        )}
-      </Card>
-      <Card>
-        <h2 className="mb-5 text-lg font-semibold">This month’s usage</h2>
-        <div className="grid gap-6 sm:grid-cols-2">
-          <UsageBar
-            label="WhatsApp messages sent"
-            used={plan.messages.fromPlan}
-            limit={plan.limits.messages}
-            critical
-            note={
-              plan.messages.credits > 0
-                ? `Plus ${count(plan.messages.credits)} extra messages that do not expire.`
-                : "Starts again on the 1st of every month."
-            }
-          />
-          <UsageBar
-            label="WhatsApp numbers"
-            used={plan.usage.numbers}
-            limit={plan.limits.numbers}
-          />
-          <UsageBar
-            label="Contacts"
-            used={plan.usage.contacts}
-            limit={plan.limits.contacts}
-          />
-          <UsageBar
-            label="Chatbots"
-            used={plan.usage.bots}
-            limit={plan.limits.bots}
-          />
-          <UsageBar
-            label="Team members"
-            used={plan.usage.members + plan.usage.invitations}
-            limit={plan.limits.members}
-            note={
-              plan.usage.invitations
-                ? `Includes ${plan.usage.invitations} open invitation${plan.usage.invitations === 1 ? "" : "s"}.`
-                : undefined
-            }
-          />
-        </div>
-        {plan.usage.blockedInbound > 0 && (
-          <div className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
-            <p className="text-sm">
-              {count(plan.usage.blockedInbound)} customer{" "}
-              {plan.usage.blockedInbound === 1 ? "message is" : "messages are"}{" "}
-              waiting because the contact limit was full. Remove some contacts
-              or choose a bigger plan, then bring them in.
-            </p>
-            {manager && (
-              <Button
-                variant="outline"
-                className="mt-3"
-                disabled={busy || !plan.active}
-                onClick={() =>
-                  void run(async () => {
-                    const { queued } = await post<{ queued: number }>(
-                      "/billing/retry-blocked",
-                    );
-                    return `Bringing in ${queued} waiting messages.`;
-                  })
-                }
-              >
-                Bring in waiting messages
-              </Button>
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            {renewal && !renewal.cancelled ? (
+              <>
+                Next payment: {rupees(renewal.totalPaise)}
+                {renewal.nextPaymentAt &&
+                  ` on ${day(renewal.nextPaymentAt, zone)}`}
+                , taken automatically every{" "}
+                {renewal.interval === "YEARLY" ? "year" : "month"}.
+              </>
+            ) : plan.expiresAt ? (
+              <>
+                {plan.cancelAtPeriodEnd
+                  ? "Automatic payment is cancelled. The plan stays on until "
+                  : "The plan is on until "}
+                {day(plan.expiresAt, zone)}.
+              </>
+            ) : (
+              "No payment is needed for this plan."
             )}
+          </p>
+          {manager && renewal && !renewal.cancelled && (
+            <Button
+              variant="outline"
+              className="mt-4"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  await confirm({
+                    title: "Stop paying automatically?",
+                    text: `${plan.planName} stays on until ${day(renewal.nextPaymentAt, zone)}. Then you move to the free plan. Your chats and chatbots stay.`,
+                    action: "Stop the payments",
+                    danger: true,
+                  })
+                )
+                  void run(async () => {
+                    await post("/billing/cancel-renewal");
+                    return "Automatic payment cancelled. You will not be charged again.";
+                  });
+              }}
+            >
+              Cancel automatic payment
+            </Button>
+          )}
+        </Card>
+        <Card>
+          <h2 className="text-lg font-bold">Used this month</h2>
+          <div className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <UsageBar
+                label="WhatsApp messages sent"
+                used={plan.messages.fromPlan}
+                limit={plan.limits.messages}
+                critical
+                note={
+                  plan.messages.credits > 0
+                    ? `Plus ${count(plan.messages.credits)} extra messages that do not expire.`
+                    : "Starts again on the 1st of every month."
+                }
+              />
+            </div>
+            <UsageBar
+              label="Contacts"
+              used={plan.usage.contacts}
+              limit={plan.limits.contacts}
+            />
+            <UsageBar
+              label="Team members"
+              used={plan.usage.members + plan.usage.invitations}
+              limit={plan.limits.members}
+              note={
+                plan.usage.invitations
+                  ? `Includes ${plan.usage.invitations} open invitation${plan.usage.invitations === 1 ? "" : "s"}.`
+                  : undefined
+              }
+            />
+            <UsageBar
+              label="Chatbots"
+              used={plan.usage.bots}
+              limit={plan.limits.bots}
+            />
+            <UsageBar
+              label="WhatsApp numbers"
+              used={plan.usage.numbers}
+              limit={plan.limits.numbers}
+            />
           </div>
-        )}
-      </Card>
-      <section aria-labelledby="plans">
-        <h2 id="plans" className="mb-1 text-xl font-semibold">
+          {plan.usage.blockedInbound > 0 && (
+            <div className="mt-6 border-t border-line pt-5">
+              <p className="text-sm leading-relaxed">
+                {count(plan.usage.blockedInbound)} customer{" "}
+                {plan.usage.blockedInbound === 1
+                  ? "message is"
+                  : "messages are"}{" "}
+                waiting because the contact limit was full. Remove some contacts
+                or choose a bigger plan, then bring them in.
+              </p>
+              {manager && (
+                <Button
+                  variant="outline"
+                  className="mt-3"
+                  disabled={busy || !plan.active}
+                  onClick={() =>
+                    void run(async () => {
+                      const { queued } = await post<{ queued: number }>(
+                        "/billing/retry-blocked",
+                      );
+                      return `Bringing in ${queued} waiting messages.`;
+                    })
+                  }
+                >
+                  Bring in waiting messages
+                </Button>
+              )}
+            </div>
+          )}
+        </Card>
+      </div>
+      <section aria-labelledby="plans" className="scroll-mt-20 pt-4">
+        <h2 id="plans" className="text-2xl font-extrabold">
           Plans
         </h2>
-        <p className="mb-5 text-sm text-slate-500">
+        <p className="mb-5 mt-1 text-sm text-muted">
           {!manager
             ? "Ask your workspace owner to change the plan."
             : canBuy
@@ -321,32 +387,35 @@ export default function Billing() {
           taxPercent={data.taxPercent}
           currentPlanId={plan.planId}
           currentInterval={plan.interval}
+          highlight={
+            order ? { planId: order.id, text: "Your choice" } : undefined
+          }
           action={buy}
         />
       </section>
       {!!data.packs.length && (
         <Card>
-          <h2 className="text-lg font-semibold">Extra messages</h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <h2 className="text-lg font-bold">Extra messages</h2>
+          <p className="mt-1 text-sm text-muted">
             Used only after your monthly messages finish. They do not expire.
           </p>
           <ul className="mt-5 grid gap-4 sm:grid-cols-3">
             {data.packs.map((pack) => (
               <li
                 key={pack.id}
-                className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+                className="flex flex-col rounded-xl border border-line p-4"
               >
                 <h3 className="text-sm font-semibold">{pack.name}</h3>
-                <p className="mb-4 mt-2 text-2xl font-bold">
+                <p className="mt-2 font-display text-2xl font-extrabold">
                   {rupees(pack.pricePaise)}
-                  <span className="text-xs font-normal text-slate-500">
+                  <span className="font-sans text-xs font-normal text-muted">
                     {tax}
                   </span>
                 </p>
                 {canBuy && (
                   <Button
                     variant="outline"
-                    className="w-full"
+                    className="mt-4 w-full"
                     disabled={busy}
                     aria-label={`Buy ${pack.name}`}
                     onClick={() => void pay({ kind: "TOPUP", packId: pack.id })}
@@ -370,60 +439,50 @@ function Payments({ zone, tenantId }: { zone: string; tenantId: string }) {
     queryKey: ["payments", tenantId, page],
     queryFn: () =>
       api<PageResult<PaymentRecord>>(`/billing/payments?page=${page}&limit=10`),
+    placeholderData: (previous) => previous,
   });
+  const { data } = payments;
   return (
     <Card>
-      <h2 className="mb-4 text-lg font-semibold">Payments and receipts</h2>
+      <h2 className="mb-5 text-lg font-bold">Payments and receipts</h2>
       {payments.error && <Alert>{payments.error.message}</Alert>}
-      {payments.data?.total === 0 && (
-        <p className="text-sm text-slate-500">No payments yet.</p>
+      {payments.isPending && <Loading label="Loading payments" rows={2} />}
+      {data?.total === 0 && (
+        <p className="text-sm text-muted">No payments yet.</p>
       )}
-      {!!payments.data?.items.length && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-2 pr-4">Date</th>
-                <th className="py-2 pr-4">For</th>
-                <th className="py-2 pr-4">Amount</th>
-                <th className="py-2 pr-4">Status</th>
-                <th className="py-2">
-                  <span className="sr-only">Receipt</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {payments.data.items.map((p) => (
-                <tr
-                  key={p.id}
-                  className="border-t border-slate-100 dark:border-slate-800"
+      {!!data?.items.length && (
+        <Table
+          label="Payments"
+          head={["Date", "For", "Amount", "Status", "Receipt"]}
+        >
+          {data.items.map((payment) => (
+            <Row key={payment.id}>
+              <Cell label="Date" className="whitespace-nowrap">
+                {day(payment.paidAt, zone)}
+              </Cell>
+              <Cell label="For">{payment.description}</Cell>
+              <Cell label="Amount" className="font-semibold">
+                {rupees(payment.totalPaise)}
+              </Cell>
+              <Cell>{paymentState(payment.status)}</Cell>
+              <Cell>
+                <Link
+                  href={`/dashboard/billing/receipts/${payment.id}`}
+                  className="inline-flex min-h-9 items-center font-semibold text-link hover:underline"
                 >
-                  <td className="whitespace-nowrap py-3 pr-4">
-                    {day(p.paidAt, zone)}
-                  </td>
-                  <td className="py-3 pr-4">{p.description}</td>
-                  <td className="py-3 pr-4">{rupees(p.totalPaise)}</td>
-                  <td className="py-3 pr-4">{paymentState(p.status)}</td>
-                  <td className="py-3">
-                    <Link
-                      href={`/dashboard/billing/receipts/${p.id}`}
-                      className="text-blue-600"
-                    >
-                      Receipt
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  Receipt
+                </Link>
+              </Cell>
+            </Row>
+          ))}
+        </Table>
       )}
-      {(payments.data?.total ?? 0) > 10 && (
-        <div className="mt-4">
+      {data && data.total > data.limit && (
+        <div className="mt-6">
           <Pager
             page={page}
             setPage={setPage}
-            hasNext={page * 10 < payments.data!.total}
+            hasNext={page * data.limit < data.total}
           />
         </div>
       )}

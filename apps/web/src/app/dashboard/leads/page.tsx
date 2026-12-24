@@ -48,8 +48,8 @@ export default function Leads() {
   return (
     <>
       <PageHeader title="Leads">
-        People who gave your chatbot their details. Move each one on as you
-        talk to them.
+        People who gave your chatbot their details. Move each one on as you talk
+        to them.
       </PageHeader>
       {(problem || leads.error) && (
         <div className="mb-6">
@@ -131,16 +131,23 @@ export default function Leads() {
                 </Cell>
                 <Cell className="max-w-md md:align-top">
                   <dl className="space-y-1.5">
-                    {Object.entries(lead.values).map(([name, value]) => (
-                      <div key={name}>
-                        <dt className="inline text-muted">
-                          {answerLabel(name)}:{" "}
-                        </dt>
-                        <dd className="inline font-medium wrap-anywhere">
-                          {String(value)}
-                        </dd>
-                      </div>
-                    ))}
+                    {Object.entries(lead.values)
+                      // The name and the number are already in the first column.
+                      .filter(
+                        ([, value]) =>
+                          value !== lead.contact.name &&
+                          value !== lead.contact.phone,
+                      )
+                      .map(([name, value]) => (
+                        <div key={name}>
+                          <dt className="inline text-muted">
+                            {answerLabel(name)}:{" "}
+                          </dt>
+                          <dd className="inline font-medium wrap-anywhere">
+                            {String(value)}
+                          </dd>
+                        </div>
+                      ))}
                   </dl>
                 </Cell>
                 <Cell className="md:align-top">

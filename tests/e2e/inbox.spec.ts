@@ -1,68 +1,58 @@
 import { test, expect } from "@playwright/test";
-import { spawn, ChildProcess } from "node:child_process";
-import { once } from "node:events";
-let worker: ChildProcess;
-test.beforeAll(() => {
-  worker = spawn(
-    process.execPath,
-    ["--env-file=.env", "apps/worker/dist/main.js"],
-    {
-      env: { ...process.env, EMAIL_DELIVERY_ENABLED: "false" },
-      stdio: "ignore",
-    },
-  );
-});
-test.afterAll(async () => {
-  worker.kill("SIGTERM");
-  await once(worker, "exit");
-});
+import { signIn, unique, useWorker } from "./support";
+useWorker();
 test("create a contact, receive a customer message, reply, take over and leave an internal note", async ({
   page,
 }) => {
-  await page.goto("/login");
-  await page.getByLabel("Email address").fill("owner@lotus.example");
-  await page
-    .getByLabel("Password", { exact: true })
-    .fill("LocalPortalFlow!2026");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn(page, "owner@lotus.example");
   await page.waitForURL("**/dashboard", { timeout: 20000 });
   await expect(
     page.getByRole("heading", { name: "Welcome, Priya." }),
   ).toBeVisible();
-  const phone = `+91${String(Date.now()).slice(-10)}`;
-  const name = `Inbox customer ${Date.now()}`;
+  const phone = `+91${String(Date.now()).slice(-10)}`,
+    name = `Inbox customer ${unique()}`;
   await page.getByRole("link", { name: "Contacts", exact: true }).click();
   await page.getByRole("button", { name: "Add contact" }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Phone (E.164)").fill(phone);
+  await page.getByLabel("Phone number").fill(phone);
   await page.getByRole("button", { name: "Save contact" }).click();
   await expect(
     page.getByRole("cell", { name: `${name} ${phone}` }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Inbox", exact: true }).click();
-  await expect(page.getByText(/Live updates connected/)).toBeVisible();
-  await page.getByRole("button", { name: "Simulate incoming" }).click();
-  await page.getByLabel("Customer phone").fill(phone);
-  await page.getByLabel("Customer message").fill("I would like a quotation");
-  await page.getByRole("button", { name: "Receive test message" }).click();
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
   await page
-    .getByRole("button", { name: new RegExp(name) })
-    .click({ timeout: 20000 });
+    .getByRole("button", { name: "Test as a customer" })
+    .first()
+    .click();
+  await page.getByLabel("Phone number of the customer").fill(phone);
+  await page
+    .getByLabel("What the customer writes")
+    .fill("I would like a quotation");
+  await page.getByRole("button", { name: "Send the test message" }).click();
+  // The chat opens by itself as soon as the message has arrived.
+  const chat = page.getByRole("region", { name: `Chat with ${name}` });
   await expect(
-    page.getByText("I would like a quotation", { exact: true }).last(),
+    chat.getByText("I would like a quotation", { exact: true }).last(),
+  ).toBeVisible({ timeout: 20000 });
+  await expect(
+    page.getByRole("button", { name: new RegExp(name) }),
   ).toBeVisible();
   await page
     .getByLabel("Reply message")
     .fill("Our team can help with your quotation.");
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(
-    page
+    chat
       .getByText("Our team can help with your quotation.", { exact: true })
       .last(),
   ).toBeVisible();
-  await expect(page.getByText(/DELIVERED/)).toBeVisible({ timeout: 20000 });
+  await expect(chat.getByText(/Delivered/).last()).toBeVisible({
+    timeout: 20000,
+  });
+  // Someone who replies has taken the chat over from the chatbot.
   await expect(
-    page.getByRole("button", { name: "Release takeover" }),
+    page.getByRole("button", { name: "Back to chatbot" }),
   ).toBeVisible();
   await page
     .getByLabel("Internal note")
@@ -71,7 +61,7 @@ test("create a contact, receive a customer message, reply, take over and leave a
   await expect(
     page.getByText("Customer needs a quotation today", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Release takeover" }).click();
+  await page.getByRole("button", { name: "Back to chatbot" }).click();
   await expect(
     page.getByRole("button", { name: "Take over", exact: true }),
   ).toBeVisible();

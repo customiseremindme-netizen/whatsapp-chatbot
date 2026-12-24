@@ -1,16 +1,12 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { ContactRound, Plus } from "lucide-react";
-import type { ContactRecord, PageResult } from "@portalflow/shared";
+import type { ContactRecord } from "@portalflow/shared";
 import {
-  Alert,
   Button,
-  Card,
   Cell,
   Empty,
-  Loading,
   PageHeader,
   Row,
   Status,
@@ -18,27 +14,13 @@ import {
 } from "@portalflow/ui";
 import { Avatar } from "../../../components/avatar";
 import { ContactForm } from "../../../components/contact-form";
-import { SearchBox, useSettled } from "../../../components/filters";
-import { Pager } from "../../../components/parts";
+import { Listing, useList } from "../../../components/listing";
 import { useIdentity } from "../../../components/workspace";
-import { api } from "../../../lib/api";
-import { count } from "../../../lib/format";
 export default function Contacts() {
   const me = useIdentity(),
-    writable = me.role !== "VIEWER";
-  const [page, setPage] = useState(1),
-    [typed, setTyped] = useState(""),
-    [open, setOpen] = useState<ContactRecord | "new" | null>(null);
-  const search = useSettled(typed.trim());
-  const contacts = useQuery({
-    queryKey: ["contacts", me.tenant.id, page, search],
-    queryFn: () =>
-      api<PageResult<ContactRecord>>(
-        `/contacts?page=${page}&search=${encodeURIComponent(search)}`,
-      ),
-    placeholderData: (previous) => previous,
-  });
-  const { data } = contacts;
+    writable = me.role !== "VIEWER",
+    list = useList<ContactRecord>(["contacts", me.tenant.id], "/contacts");
+  const [open, setOpen] = useState<ContactRecord | "new" | null>(null);
   const add = writable && (
     <Button onClick={() => setOpen("new")}>
       <Plus aria-hidden size={18} />
@@ -50,46 +32,27 @@ export default function Contacts() {
       <PageHeader title="Contacts" action={add}>
         Everyone who writes to your number is added here by itself.
       </PageHeader>
-      {contacts.error && (
-        <Alert className="mb-6">{contacts.error.message}</Alert>
-      )}
-      <Card>
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <SearchBox
-            label="Search contacts"
-            placeholder="Search by name, number or email"
-            className="w-full sm:max-w-sm"
-            value={typed}
-            onChange={(value) => {
-              setTyped(value);
-              setPage(1);
-            }}
-          />
-          {data && (
-            <p className="text-sm text-muted">
-              {count(data.total)} {data.total === 1 ? "contact" : "contacts"}
-            </p>
-          )}
-        </div>
-        {contacts.isPending && <Loading label="Loading contacts" />}
-        {data?.total === 0 &&
-          (search ? (
+      <Listing
+        list={list}
+        label="Search contacts"
+        placeholder="Search by name, number or email"
+        nouns={["contact", "contacts"]}
+        empty={
+          list.search ? (
             <Empty icon={<ContactRound size={26} />} title="Nobody found">
               Try another name, or a part of the number.
             </Empty>
           ) : (
-            <Empty
-              icon={<ContactRound size={26} />}
-              title="No contacts yet"
-              action={add}
-            >
+            <Empty icon={<ContactRound size={26} />} title="No contacts yet">
               They appear when customers write to you. You can also add someone
               yourself.
             </Empty>
-          ))}
-        {!!data?.items.length && (
+          )
+        }
+      >
+        {!!list.items.length && (
           <Table label="Contacts" head={["Contact", "Tags", "Offers", ""]}>
-            {data.items.map((contact) => (
+            {list.items.map((contact) => (
               <Row key={contact.id}>
                 <Cell>
                   <div className="flex items-center gap-3">
@@ -98,7 +61,11 @@ export default function Contacts() {
                       <p className="font-semibold wrap-anywhere">
                         {contact.name}
                       </p>
-                      <p className="text-muted">{contact.phone}</p>
+                      <p className="text-muted">
+                        {contact.name === contact.phone
+                          ? "No name yet"
+                          : contact.phone}
+                      </p>
                     </div>
                   </div>
                 </Cell>
@@ -153,16 +120,7 @@ export default function Contacts() {
             ))}
           </Table>
         )}
-        {data && data.total > data.limit && (
-          <div className="mt-6">
-            <Pager
-              page={page}
-              setPage={setPage}
-              hasNext={page * data.limit < data.total}
-            />
-          </div>
-        )}
-      </Card>
+      </Listing>
       {open && (
         <ContactForm
           contact={open === "new" ? null : open}
