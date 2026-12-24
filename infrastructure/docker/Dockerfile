@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 FROM node:24-bookworm AS build
 WORKDIR /app
 RUN --mount=type=secret,id=proxy_ca \

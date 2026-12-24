@@ -22,16 +22,31 @@ You need:
 Open the server's terminal (Hostinger has a **Browser terminal** button) and run these one at a time:
 
 ```bash
-git clone https://github.com/customiseremindme-netizen/whatsapp-chatbot.git /opt/whatsapp-chatbot
+sudo git clone https://github.com/customiseremindme-netizen/whatsapp-chatbot.git /opt/whatsapp-chatbot
 ```
 
 ```bash
 cd /opt/whatsapp-chatbot && sudo bash install.sh
 ```
 
-If `install.sh` is not found, the new version is still on its own branch. Run `git -C /opt/whatsapp-chatbot checkout claude/wizardly-franklin-hs1usc` and try again.
+If `install.sh` is not found, the new version is still on its own branch. Run `sudo git -C /opt/whatsapp-chatbot checkout claude/wizardly-franklin-hs1usc` and try again.
 
 The installer asks for your web address, the email account, and a password for your own login. It then sets up the database, the security certificate and nightly backups.
+
+**If your code on GitHub is private** (recommended), the server needs its own key to read it. Do this before the first command above. It is needed once.
+
+1. Make the key. The command prints one line that starts with `ssh-ed25519`. Copy it.
+
+```bash
+sudo ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519 && sudo cat /root/.ssh/id_ed25519.pub
+```
+
+2. On GitHub open your repository, then **Settings → Deploy keys → Add deploy key**. Paste the line and leave **Allow write access** off.
+3. Download the code with this command instead of the first one above. If it asks whether you want to continue, type `yes`.
+
+```bash
+sudo git clone git@github.com:customiseremindme-netizen/whatsapp-chatbot.git /opt/whatsapp-chatbot
+```
 
 When it finishes, open your address, sign in and press **Super admin** in the menu. The **Setup checklist** there always shows what is done and what is left.
 
