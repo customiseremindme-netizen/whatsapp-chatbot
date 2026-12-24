@@ -30,4 +30,5 @@ Every check locks the client's row first, so two requests cannot both take the l
 
 - **Messages:** owners get an email at 80% and at 100%. Replies pause. Incoming messages and STOP requests are still saved.
 - **Contacts:** a message from a new customer is kept as `QUOTA_BLOCKED`. The client can process up to 25 at a time from **Plan and usage** after making room. The original time is kept, so the 24-hour window is not extended.
+- **Chatbots, contacts and team members:** the page shows the next plan with more room, what it adds and its price, before anything is filled in (`apps/web/src/components/upgrade.tsx`).
 - API requests over a limit return 403 with code `ENTITLEMENT_LIMIT`.

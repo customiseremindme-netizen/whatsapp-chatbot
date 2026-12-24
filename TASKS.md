@@ -191,3 +191,16 @@ Verification on 6 November 2026 (manual access milestone):
 Verification: build, typecheck, lint, 34 unit tests, all integration tests, the worker test and 13 browser tests passed. The production stack was built and run in Docker with stand-ins for Meta and Razorpay: install, admin login, keys, client, number, chatbot reply, team reply, plan, pack, receipt, backup, restore, reinstall. The new migration was applied to a database holding data from the earlier version.
 
 Not verified: real Meta and Razorpay accounts, a public domain, load, professional security review.
+
+## Completed milestone: new design, conversion and security (24 December 2026)
+
+- [x] New colours (deep blue and lime), fonts and shared building blocks, light and dark. The super admin can change both colours with a preview.
+- [x] Home page with a sample chat that becomes the visitor's first chatbot, pricing with a plan finder, short sign-up, first steps after it, and an offer of the next plan when a plan is full.
+- [x] New client and super admin panels with loading states, undo, confirmations and phone layouts. The chatbot editor inserts steps with a +, tests drafts and joins neighbours after a deletion.
+- [x] Two-step sign-in, device list, password change, limits on guessing, script policy with a fresh value per page, all packages with known problems replaced, weekly package check.
+- [x] Locked-down programs in production, a private network for the database, and updates of the base programs with `update.sh`.
+- [x] Accessibility check (axe, WCAG 2.2 AA rules) of all pages and windows without open problems. It does not replace a test with people.
+
+Verification: build, typecheck, lint, 88 unit tests, all integration tests, the worker test, 24 browser tests and `pnpm audit` passed. The production stack was built and run in Docker with stand-ins for Meta and Razorpay.
+
+Not verified: real Meta and Razorpay accounts, a public domain, load, a review by an outside security firm.

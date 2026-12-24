@@ -2,12 +2,16 @@
 
 Base `/api/v1`. Swagger UI `/api/docs` and spec `/api/docs-json`, both off in production. Current Swagger documents route discovery and cookie authentication; shared Zod schemas are the authoritative request constraints.
 
-All mutations require the exact configured `Origin`, including public authentication routes. Provider webhooks are the only exception. Authenticated mutations additionally require `X-CSRF-Token` matching the readable `pf_csrf` cookie. `pf_access` and `pf_refresh` are HTTP-only cookies. Access lasts 15 minutes, session/refresh lifetime 30 days. Refresh rotates tokens; replay of the immediately preceding refresh token revokes that session. Logout and session deletion revoke server-side state.
+All mutations require the exact configured `Origin`, including public authentication routes. Provider webhooks are the only exception. Authenticated mutations additionally require `X-CSRF-Token` matching the readable `pf_csrf` cookie. `pf_access` and `pf_refresh` are HTTP-only cookies. Access lasts 15 minutes, session/refresh lifetime 30 days. Refresh rotates tokens. The preceding refresh token used within 10 seconds gets 409 `SESSION_RENEWED`, which means that another tab was faster: repeat the original request with the new cookies. Later reuse revokes that session. Logout and session deletion revoke server-side state.
 
 | Routes | Behavior |
 |---|---|
-| POST /auth/register | `{name,email,password,workspace}`; password 12–128 characters |
-| POST /auth/login | `{email,password}` |
+| POST /auth/register | `{name,email,password,workspace,template?}`; password 12–128 characters. `template` is the ID of a ready chatbot, which is created and published. Returns `{id,botId}` |
+| POST /auth/login | `{email,password,code?}`. 401 with `error.code` `TWO_STEP_REQUIRED` asks for the code of the authenticator app or a recovery code |
+| POST /auth/password | `{currentPassword,password}`; signs out the other sessions |
+| POST /auth/two-step/start | `{password}` returns `{secret,uri}` |
+| POST /auth/two-step/confirm | `{code}` turns it on and returns `{recoveryCodes}` once |
+| POST /auth/two-step/stop | `{password,code}` |
 | POST /auth/refresh | Rotate using refresh cookie and CSRF header |
 | POST /auth/logout | Revoke current session |
 | POST /auth/forgot-password | `{email}`; generic response |
@@ -15,16 +19,17 @@ All mutations require the exact configured `Origin`, including public authentica
 | POST /auth/verify-email | `{token}` |
 | POST /auth/resend-verification | Queue verification email for current user |
 | GET /auth/me | Safe user, tenant, role and session ID |
-| GET /auth/sessions | Current user's unrevoked, unexpired sessions |
+| GET /auth/sessions | Current user's unrevoked, unexpired sessions with a device name |
+| POST /auth/sessions/revoke-others | Returns `{revoked}` |
 | DELETE /auth/sessions/:id | Revoke only own session |
 | GET, POST /tenants | List own memberships; create with `{name}` |
 | POST /tenants/switch | `{tenantId}`; requires active membership |
 | GET, PATCH /tenants/current | Update `{name,timezone,language}`; owner/admin only |
 | GET /tenants/members | Current tenant's team |
 | POST /tenants/invitations | `{email,role}`; verified owner/admin |
-| POST /tenants/invitations/accept | `{token}`; verified invited email |
+| POST /tenants/invitations/accept | `{token}`; verified invited email. Returns `{tenantId}` |
 | PATCH, DELETE /tenants/members/:id | Change `{role}` or remove; protected owner/admin hierarchy |
-| GET /tenants/overview | Actual member/invitation counts and recent audit events |
+| GET /tenants/overview | Counts, recent events, chats that wait for a person and new leads |
 | GET /tenants/audit-logs | Last 50 events; owner/admin |
 | GET /health | Database readiness; Redis middleware also must succeed |
 
@@ -36,7 +41,7 @@ Workspace/account lists are currently unpaginated; audit logs are bounded. Conta
 
 - GET/POST `/contacts`; GET/PATCH/DELETE `/contacts/:id`. DELETE archives and suppresses; it is not legal data erasure. Phone identity is immutable in this milestone.
 - POST `/contacts/:id/consent` with `{optedIn,source}` records explicit evidence; creation never opts a contact in.
-- GET `/conversations` supports optional `status` and `assignedUserId`; GET `/conversations/:id` loads one authorized conversation.
+- GET `/conversations` supports optional `status`, `assignedUserId` and `waiting=true` (open chats where a person has to answer); GET `/conversations/:id` loads one authorized conversation.
 - GET `/conversations/:id/messages` returns a reverse-chronological page in display order; POST accepts `{text,idempotencyKey}` where the key is a UUID. It queues a message and enables takeover. Sending requires an active service window and a non-suppressed contact.
 - PATCH `/conversations/:id` accepts `status` and/or `unread`.
 - POST `/conversations/:id/assign` accepts `{userId}` or null; the user must belong to the tenant and not be a Viewer.
@@ -53,11 +58,11 @@ All messaging writes reject Viewers. WebSocket handshakes require the configured
 
 `POST /bots/:id/validate` validates the stored draft. `POST /bots/:id/publish` accepts `{revision}` and inserts an immutable version after graph validation. `POST /bots/:id/unpublish` prevents new matches. `GET /bots/:id/versions` returns the latest 50 snapshots. `GET /bots/:id/executions` returns the latest 20 executions with tenant-scoped contact, logs and variables.
 
-`POST /bots/:id/simulate` accepts `{externalId,phone,text}` and queues a mock event targeting the published flow. It does not execute a separate simulator. `GET /leads` is paginated; `PATCH /leads/:id` changes `{status}` to one of NEW, CONTACTED, QUALIFIED, QUOTATION_SENT, FOLLOW_UP, WON, LOST. Viewers cannot mutate leads.
+`POST /bots/:id/simulate` accepts `{externalId,phone,text}` and queues a mock event targeting the published flow. It does not execute a separate simulator. Drafts are tried in the browser with `rehearse()` from packages/shared, without the API. `GET /leads` is paginated, supports `status` and also returns the number of leads per stage as `stages`; `PATCH /leads/:id` changes `{status}` to one of NEW, CONTACTED, QUALIFIED, QUOTATION_SENT, FOLLOW_UP, WON, LOST. Viewers cannot mutate leads.
 
 Interactive mock input: both `POST /api/v1/bots/:id/simulate` and `POST /api/v1/whatsapp/mock/inbound` accept the existing `externalId`, `phone`, and `text`, plus optional `reply: { messageId, optionId }`. The message ID must identify the current outbound menu prompt in the same conversation. Accepted requests enqueue events; they do not guarantee a selection was valid. Inspect execution state/messages for the result. Message history exposes nullable `interactive: { kind: "buttons" | "list", options: [{id,title}] }` and `reply` fields.
 
-Platform administration: `GET /api/v1/configuration` exposes only safe public branding. `/api/v1/admin/overview`, `/tenants`, `/users`, `/plans`, `/audit-logs` require platformAdmin. `PATCH /admin/tenants/:id/status` takes suspended/reason and revokes sessions when suspending. `POST /admin/plans` creates a catalogue record; `PATCH /admin/plans/:id` requires all plan fields plus revision. `PATCH /admin/configuration` requires brandName/primaryColor/supportEmail/revision. Mutations are CSRF/Origin protected and platform-audited. User directory responses exclude credentials. Plan/configuration stale writes return 409. These are global resources and never available to an ordinary tenant owner.
+Platform administration: `GET /api/v1/configuration` exposes only safe public branding. `/api/v1/admin/overview`, `/tenants`, `/users`, `/plans`, `/audit-logs` require platformAdmin. `PATCH /admin/tenants/:id/status` takes suspended/reason and revokes sessions when suspending. `POST /admin/plans` creates a catalogue record; `PATCH /admin/plans/:id` requires all plan fields plus revision. `PATCH /admin/configuration` requires brandName/primaryColor/accentColor/supportEmail/revision. `GET /admin/audit-logs` supports `page`, `limit`, `search` and `about` (clients, access, prices, setup, people). `POST /admin/users/:id/two-step-off` with `{reason}` helps a person who lost the phone, except another super admin. Mutations are CSRF/Origin protected and platform-audited. User directory responses exclude credentials. Plan/configuration stale writes return 409. These are global resources and never available to an ordinary tenant owner.
 
 Manual access: platform-only GET/PATCH `/api/v1/admin/tenants/:id/subscription`; assignment requires planId/status/expiresAt/revision/reason. Current-tenant GET `/api/v1/billing/subscription` exposes access/usage; owner/admin POST `/api/v1/billing/retry-blocked` requeues up to 25 preserved QUOTA_BLOCKED events. API resource capacity checks return 403 ENTITLEMENT_LIMIT. See ENTITLEMENTS.md.
 

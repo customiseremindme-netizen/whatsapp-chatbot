@@ -2,12 +2,12 @@
 
 For the person who runs the business. No coding needed. Follow the parts in order the first time.
 
-**What you have:** a website where your clients sign up, connect their WhatsApp number, build a chatbot, answer customers, and pay you every month. You control everything from **Platform admin**.
+**What you have:** a website where your clients sign up, connect their WhatsApp number, build a chatbot, answer customers, and pay you every month. You control everything from the **Super admin** panel.
 
-| Who | Where | Can do |
-|---|---|---|
-| You (super admin) | `/admin` | Clients, prices, limits, payments, numbers, branding |
-| Your client | `/dashboard` | Their own number, chatbot, inbox, contacts, team, plan and receipts |
+| Who               | Where        | Can do                                                              |
+| ----------------- | ------------ | ------------------------------------------------------------------- |
+| You (super admin) | `/admin`     | Clients, prices, limits, payments, numbers, name and colours        |
+| Your client       | `/dashboard` | Their own number, chatbot, inbox, contacts, team, plan and receipts |
 
 A client never sees another client or your admin panel.
 
@@ -33,12 +33,17 @@ If `install.sh` is not found, the new version is still on its own branch. Run `g
 
 The installer asks for your web address, the email account, and a password for your own login. It then sets up the database, the security certificate and nightly backups.
 
-When it finishes, open your address, sign in and choose **Platform admin**. The **Setup checklist** there always shows what is done and what is left.
+When it finishes, open your address, sign in and press **Super admin** in the menu. The **Setup checklist** there always shows what is done and what is left.
+
+Do two more things now:
+
+- **Protect your login.** Open **Security** in the menu and turn on **two-step sign-in**. You need a free authenticator app on your phone, such as Google Authenticator. Keep the recovery codes in a safe place, not on the same phone.
+- **Make it yours.** Open **Super admin → Name and colours** and enter your product name, colours and support email. You see a preview before you save, and the whole website changes within seconds.
 
 ## Part 2. Get paid automatically (Razorpay)
 
 1. Create a Razorpay account and finish their business verification (KYC). Ask them to switch on **Subscriptions**.
-2. In Platform admin open **Payment setup** and follow the three steps on the page. Start with **test mode** keys, buy a plan as a test client, then save your **live** keys.
+2. In the Super admin panel open **Payment setup** and follow the three steps on the page. Start with **test mode** keys, buy a plan as a test client, then save your **live** keys.
 3. On the same page fill in **Your business details**. They are printed on receipts. Enter 18 for GST if you are registered, or 0 if not. Check this with your accountant.
 
 After that nothing is manual:
@@ -46,7 +51,7 @@ After that nothing is manual:
 - A client picks a plan and pays by UPI, card or net banking. The plan starts by itself.
 - It renews by itself. If a payment fails, the client gets an email and 3 more days.
 - If they still do not pay, they move to the free plan. Nothing is deleted.
-- If a client pays you by cash or bank transfer, open **Businesses → the client → Record a payment**.
+- If a client pays you by cash or bank transfer, open **Clients → Manage → Record a payment**.
 
 Refunds are made in Razorpay. The receipts are payment receipts, not GST tax invoices.
 
@@ -54,12 +59,12 @@ Refunds are made in Razorpay. The receipts are payment receipts, not GST tax inv
 
 This uses the official WhatsApp API from Meta, so numbers are not banned for using unofficial tools. There are two ways:
 
-| | Your Meta app | The client's Meta app |
-|---|---|---|
-| Whose WhatsApp account | Your business's | The client's |
-| Meta approval needed | No, for numbers in your own business's WhatsApp account. **Yes, for accounts owned by a client's business** | No |
-| Who pays Meta | You | The client |
-| Where | **WhatsApp setup** once, then **Businesses → the client → WhatsApp number** | The client's **WhatsApp number** page. You can also fill it in for them under **Businesses** |
+|                        | Your Meta app                                                                                               | The client's Meta app                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Whose WhatsApp account | Your business's                                                                                             | The client's                                                                              |
+| Meta approval needed   | No, for numbers in your own business's WhatsApp account. **Yes, for accounts owned by a client's business** | No                                                                                        |
+| Who pays Meta          | You                                                                                                         | The client                                                                                |
+| Where                  | **WhatsApp setup** once, then **Clients → Manage → WhatsApp number**                                        | The client's **WhatsApp number** page. You can also fill it in for them under **Clients** |
 
 **Start with the client's own Meta app.** You can sit with the client and do it together. To run clients' own accounts from your app later, Meta must approve your app first ("App Review" with "Advanced access").
 
@@ -79,23 +84,39 @@ Your **FREE** plan is set to the same 1,000 messages, so a new client costs you 
 
 Either way works:
 
-- **They sign up themselves.** Send them your address. They start on the free plan. Your prices are at `/pricing`.
-- **You add them.** Open **Businesses → Add a client** and enter their name and email. They get an email to choose a password.
+- **They sign up themselves.** Send them your address. On the home page they can chat with a sample chatbot and then get that same chatbot in their new account. They start on the free plan. Your prices are at `/pricing`.
+- **You add them.** Open **Clients → Add a client** and enter their name and email. They get an email to choose a password.
 
 Then connect their number (Part 3), and send it a WhatsApp message from another phone to test it.
 
+### Build a chatbot
+
+You or the client can do this before a number is connected.
+
+1. Open **Chatbot Builder**, press **New chatbot** and pick a ready one, for example for appointments or price requests.
+2. Press a step to change its words. Everything is saved by itself, and **Undo** takes a change back.
+3. To add a step, press a **+** in the drawing and pick the step. You can also drag it in from the list. To remove a line, press its **+** and then **Remove this connection**.
+4. Press **Test** and chat with it like a customer. This works before it is published, and nothing is sent to anyone.
+5. Press **Publish**. From then on it answers customers. Later changes stay a draft until you publish again, and every older version can be brought back.
+
 ## Every day
 
-| I want to | Go to |
-|---|---|
-| See income and problems | **Overview** |
-| Change prices or limits | **Plans**. Current clients keep their price until they buy again |
-| Change the extra message packs | **Message packs** |
-| Give free messages | **Businesses → the client → Extra messages** |
-| Give a plan without payment, or stop a renewal | **Businesses → the client → Manage plan access** |
-| Block a client | **Businesses → the client → Suspend or reactivate** |
-| Check every payment | **Payments** |
-| Change the name, colour or support email | **Configuration** |
+| I want to                                             | Go to                                                            |
+| ----------------------------------------------------- | ---------------------------------------------------------------- |
+| See income and problems                               | **Overview**                                                     |
+| Change prices or limits                               | **Plans**. Current clients keep their price until they buy again |
+| Change the extra message packs                        | **Message packs**                                                |
+| Give free messages                                    | **Clients → Manage → Extra messages**                            |
+| Give a plan without payment, or stop a renewal        | **Clients → Manage → Plan and usage**                            |
+| Block a client                                        | **Clients → Manage → Suspend**                                   |
+| Check every payment                                   | **Payments**                                                     |
+| Change the name, colours or support email             | **Name and colours**                                             |
+| Help a client who lost the phone for two-step sign-in | **People → Lost their phone?**                                   |
+| See who changed what                                  | **History**                                                      |
+
+### When a client's plan is full
+
+If a client wants another chatbot, contact or team member and the plan has no room, the page shows the next bigger plan, what it adds, its price and a button to it. You do not have to do anything.
 
 ### When a client uses all their messages
 
@@ -105,7 +126,7 @@ The client gets an email at 80% and again at 100%. At 100% the chatbot and team 
 
 Run these from `/opt/whatsapp-chatbot`.
 
-Get the newest version (a backup is made first):
+Get the newest version with its security updates (a backup is made first). Do this **every month**:
 
 ```bash
 sudo bash infrastructure/server/update.sh
@@ -117,7 +138,7 @@ Add or change the email account:
 sudo bash install.sh email
 ```
 
-Set a new super admin password:
+Set a new super admin password. This also turns off your two-step sign-in, so it helps when your phone is lost:
 
 ```bash
 sudo bash install.sh password
@@ -137,15 +158,18 @@ sudo bash infrastructure/server/restore.sh backups/FILE_NAME.dump
 
 Backups are saved every night in the `backups` folder and the newest 14 are kept. They are on the same server, so **download a copy every week**. Each backup has a `.settings` file with your private keys. Keep both files, and keep them private.
 
+GitHub checks every week if a building block of the website has a known security problem. Look at **Actions → Weekly security check** on GitHub. A red cross means that a developer has to update something first. Then run the command above.
+
 ## If something is wrong
 
-| What you see | What to do |
-|---|---|
-| The website does not open | Check that the DNS record points to the server. Then run `sudo bash install.sh` again |
-| "Messages or emails are waiting too long" | Run `sudo bash install.sh` again |
-| A number "Needs attention" | Open it and press **Check again**. The message says what to fix at Meta |
-| A client paid but the plan did not change | Wait 5 minutes. Then check **Payments**, and check the webhook in **Payment setup** |
-| Emails do not arrive | Run `sudo bash install.sh email` and enter the account again |
+| What you see                                  | What to do                                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| The website does not open                     | Check that the DNS record points to the server. Then run `sudo bash install.sh` again |
+| "Messages or emails are waiting too long"     | Run `sudo bash install.sh` again                                                      |
+| A number "Needs attention"                    | Open it and press **Check again**. The message says what to fix at Meta               |
+| A client paid but the plan did not change     | Wait 5 minutes. Then check **Payments**, and check the webhook in **Payment setup**   |
+| Emails do not arrive                          | Run `sudo bash install.sh email` and enter the account again                          |
+| You cannot sign in because your phone is gone | Use one of your recovery codes. If you have none, run `sudo bash install.sh password` |
 
 ## Not included yet
 

@@ -11,9 +11,9 @@
 | api | REST API, webhooks and live updates |
 | worker | Sends messages and emails, runs timers and billing |
 | migrate | Updates the database before each start, then stops |
-| postgres, redis | Data. Not reachable from outside |
+| postgres, redis | Data. In a network of their own without internet access |
 
-All services restart by themselves. Logs are limited to 30 MB each.
+All services restart by themselves. Logs are limited to 30 MB each. The website, the API and the worker run as an ordinary user with read-only files, and the website gets no passwords or keys. See [security](SECURITY.md#the-server).
 
 Answers can be given as variables for an install without questions: `DOMAIN`, `SMTP_USER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_PASSWORD`, `SENDER_NAME`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
 
@@ -28,9 +28,13 @@ sudo bash install.sh email                                  # email account
 sudo bash install.sh password                               # super admin password
 sudo bash infrastructure/server/backup.sh
 sudo bash infrastructure/server/restore.sh backups/FILE.dump
-sudo bash infrastructure/server/update.sh                   # backup, git pull, install
+sudo bash infrastructure/server/update.sh                   # backup, newest version and security updates
 docker compose -f docker-compose.prod.yml --env-file .env.production logs --tail 100 worker
 ```
+
+`update.sh` also gets the newest releases of Caddy, PostgreSQL 17, Redis 7 and the Linux system that the programs are built on. The version before is removed after a successful start, so the disk does not fill up.
+
+`install.sh password` also turns off two-step sign-in for that super admin.
 
 Backups run nightly from `/etc/cron.d/portalflow-backup` and the newest 14 are kept in `backups/`. Copy them off the server. A `.settings` file next to each dump holds the matching keys.
 
@@ -46,4 +50,4 @@ Build `infrastructure/docker/Dockerfile` with `--build-arg NEXT_PUBLIC_API_ORIGI
 
 ## What was tested
 
-The full stack was built and run with Docker on one machine with a local certificate: install, admin login, a purchase and a chatbot conversation against stand-ins for Razorpay and Meta, backup, restore and a second install. It has not run on a public server with a real domain.
+The full stack was built and run with Docker on one machine with a local certificate: install, admin login, a purchase and a chatbot conversation against stand-ins for Razorpay and Meta, backup, restore, update and a second install. It was also checked that a program cannot change its files, and that the website cannot reach the database. It has not run on a public server with a real domain.

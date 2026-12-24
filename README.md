@@ -11,8 +11,10 @@ A WhatsApp chatbot service you can sell as a subscription. Clients connect their
 - **Subscriptions:** free plan, monthly and yearly paid plans, automatic renewal, upgrades, cancellation, 3 days of grace after a failed payment, offline payments, extra message packs, GST and receipts. See [billing](docs/BILLING.md).
 - **WhatsApp:** real numbers through the Cloud API, signed webhooks, delivery status, retries, STOP handling and the 24-hour window. See [WhatsApp setup](docs/WHATSAPP_SETUP.md).
 - **Limits:** messages a month, numbers, contacts, chatbots and team members, enforced on the server. See [limits](docs/ENTITLEMENTS.md).
-- **Super admin panel:** setup checklist, income, clients, payments, plans, packs, keys, branding, audit log. See [admin guide](docs/ADMIN_GUIDE.md).
-- **Client panel:** WhatsApp number, chatbot builder with ten templates, inbox, contacts, leads, team, plan and receipts.
+- **Website:** home page with a sample chat that visitors can try, pricing with a plan finder, and a short sign-up that keeps the chosen chatbot or plan.
+- **Super admin panel:** setup checklist, income, clients, people, payments, plans, packs, keys, name and colours with a preview, history. See [admin guide](docs/ADMIN_GUIDE.md).
+- **Client panel:** WhatsApp number, chatbot builder with ten templates and a test for drafts, inbox, contacts, leads, team, plan and receipts, security. Light and dark, on phone and computer.
+- **Security:** two-step sign-in, device list, limits on guessing, encrypted keys, locked-down server programs and a weekly check of all packages. See [security](docs/SECURITY.md).
 - **Hosting:** one installer with HTTPS, nightly backups, restore and update. See [deployment](docs/DEPLOYMENT.md).
 
 ## Put it online
@@ -54,7 +56,7 @@ Web http://localhost:3000 · API http://localhost:4000/api/v1 · API reference h
 
 These exist only for local use. Seeding refuses to run in production.
 
-Without Razorpay keys, a local copy shows a **pretend payment page**, so the whole purchase can be tried. It cannot appear in production. Without a WhatsApp number, use **Inbox → Simulate incoming** or **Chatbot Builder → Test**.
+Without Razorpay keys, a local copy shows a **pretend payment page**, so the whole purchase can be tried. It cannot appear in production. Without a WhatsApp number, use **Inbox → Test as a customer** or **Chatbot Builder → Test**.
 
 ## Checks
 

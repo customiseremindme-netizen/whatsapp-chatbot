@@ -4,10 +4,10 @@ PostgreSQL 17 and Prisma 7, using the PostgreSQL driver adapter. IDs are UUIDs. 
 
 | Model | Purpose and isolation |
 |---|---|
-| User | Global identity; normalized unique email, Argon2id password hash |
+| User | Global identity; normalized unique email, Argon2id password hash, encrypted two-step secret and hashed recovery codes |
 | Tenant | Business workspace; timezone/currency/language, suspension |
 | TenantMembership | Unique tenant/user pair; five tenant roles |
-| Session | User and active tenant FKs; hashed access/refresh/CSRF tokens, expiry and revocation |
+| Session | User and active tenant FKs; hashed access/refresh/CSRF tokens, device name, last renewal, expiry and revocation |
 | AccountToken | User-owned verification/reset token; hashed, purpose-bound, expiring, one use |
 | Invitation | Tenant-scoped invitation, email-bound, expiring and one use |
 | AuditLog | Tenant-scoped account/team events; actor is a historical UUID |
@@ -45,3 +45,5 @@ Migration nine adds real WhatsApp and billing. Existing clients, plans and conve
 | WebhookReceipt | Webhook events already handled, removed after 90 days |
 
 `Tenant.messageCredits` holds extra messages. `Message.claimedAt`, `quotaPeriod` and `quotaSource` make sending and refunds safe after a crash.
+
+Migration ten adds two-step sign-in and device names to User and Session, and the accent colour to PlatformConfiguration. It also changes the main colour from the old default to the new one. A colour that the owner chose stays as it is.

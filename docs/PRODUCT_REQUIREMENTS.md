@@ -12,7 +12,7 @@ Monorepo: apps/web, apps/api, apps/worker; packages/database, shared, ui, config
 
 ## User interface and public pages
 
-Premium responsive desktop/tablet/mobile SaaS, light/dark themes, accessible keyboard navigation. Default primary #2563EB, secondary #0F172A, accent #22C55E, background #F8FAFC, surface white, border #E2E8F0; Inter/comparable open-source font. White-label configuration should drive supported branding consistently.
+Premium responsive desktop/tablet/mobile SaaS, light/dark themes, accessible keyboard navigation. Default main colour #293E95 (deep blue) and accent #ACDA21 (lime), with all other shades derived from them in apps/web/src/app/globals.css and src/lib/colour.ts; Manrope for headings and Inter for text. White-label configuration should drive supported branding consistently.
 
 Dashboard layout: collapsible sidebar, sticky top navigation, workspace switcher, notifications, profile, functional global search, breadcrumbs. Reusable tables/cards/forms/dialogs/drawers/charts/badges/pagination/filters/empty/loading/error/toast/confirmation components. No disconnected decorative controls.
 

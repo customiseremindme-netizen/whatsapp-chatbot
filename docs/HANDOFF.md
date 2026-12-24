@@ -4,13 +4,13 @@ The owner is not a developer. Read [OWNER_GUIDE.md](OWNER_GUIDE.md) to see the p
 
 ## Architecture map
 
-- apps/web: Next.js App Router dashboard and public/auth UI. components/flow-builder.tsx contains the visual editor/simulator. app/dashboard/inbox/page.tsx is the real-time inbox. app/admin/page.tsx is the new platform management UI. components/branding.tsx reads only safe public configuration.
-- apps/api: Nest app.ts registers controllers and global auth/security. accounts.ts and controllers.ts manage auth/workspaces/team; messaging.ts handles contacts/inbox/mock events; bots.ts handles flows/leads; admin.ts contains the platform guard/admin APIs/public branding read; admin-commerce.ts holds clients, payments, packs, keys and the setup checklist; whatsapp.ts connects numbers; billing.ts is the client side of billing; webhooks.ts receives Meta and Razorpay.
+- apps/web: Next.js App Router dashboard and public/auth UI. components/site.tsx, demo.tsx, plan-finder.tsx and pricing.tsx make the public pages. components/flow-builder.tsx with components/builder is the visual editor and its test, and lib/flow-canvas.ts holds the rules of the drawing. components/inbox is the real-time inbox. components/admin has one file per part of the super admin panel, listed in sections.ts. components/upgrade.tsx offers the next plan when a plan is full. app/globals.css holds all colours, and lib/colour.ts derives readable shades from the two that the super admin picks. proxy.ts sets the script policy.
+- apps/api: Nest app.ts registers controllers and global auth/security. accounts.ts and controllers.ts manage auth/workspaces/team; messaging.ts handles contacts/inbox/mock events; bots.ts handles flows/leads; limits.ts counts requests and wrong sign-ins; admin.ts contains the platform guard/admin APIs/public branding read; admin-commerce.ts holds clients, payments, packs, keys and the setup checklist; whatsapp.ts connects numbers; billing.ts is the client side of billing; webhooks.ts receives Meta and Razorpay.
 - apps/worker: BullMQ recurring SMTP, messaging-outbox and billing jobs. EMAIL_DELIVERY_ENABLED=false disables only email for tests.
-- packages/core: shared persistent engine, mock provider, durable inbound/outbound drain and scheduled-execution reconciliation. Do not create a second simulator engine.
-- packages/database: Prisma schema/client factory/migrations/seed. Nine migrations. create-admin.ts makes the first super admin on a server.
-- packages/shared: Zod contracts, flow schemas/validation/templates and admin configuration contracts.
-- packages/ui/config: reusable primitives and strict compiler defaults.
+- packages/core: shared persistent engine, mock provider, durable inbound/outbound drain, scheduled-execution reconciliation and two-step codes.
+- packages/database: Prisma schema/client factory/migrations/seed. Ten migrations. create-admin.ts makes the first super admin on a server.
+- packages/shared: Zod contracts, flow schemas/validation/templates, admin configuration contracts, and rehearsal.ts, which plays a draft in the browser. A change to the engine needs the same change there. tests/integration/rehearsal.test.ts fails if the two differ.
+- packages/ui: buttons, forms, windows, tables, messages. packages/config: strict compiler defaults.
 
 All tenant resources have tenant-aware relations. Global platform plans/settings/audits are not tenant-owned. AuthGuard resolves membership from an opaque server-side session; admin guard checks the current database user's platformAdmin flag. No RLS is claimed. Audit actors are historical UUIDs rather than cascading user relations.
 
@@ -62,4 +62,4 @@ See DEPLOYMENT.md. The production stack was built and run locally in Docker. No 
 3. Meta templates and opt-in broadcasts with cost estimates.
 4. Media in the inbox.
 5. App Review and one-click connection.
-6. Two-step login, data export and deletion, outside monitoring.
+6. Data export and deletion, outside monitoring, visitor statistics.

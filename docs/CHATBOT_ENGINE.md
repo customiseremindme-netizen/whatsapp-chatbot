@@ -1,12 +1,12 @@
 # Chatbot engine
 
-Implemented locally with the mock WhatsApp provider. The visual editor and simulator use the same database-backed engine as normal mock inbound messages. There is no separate simplified preview engine.
+Every real or simulated customer message goes through one database-backed engine in `packages/core`. Drafts are tried in the browser with `rehearse()` in `packages/shared/src/rehearsal.ts`, which follows the same rules without a database. An integration test holds the same conversations with both and compares every word.
 
 ## Implemented nodes
 
 Start Trigger, Send Text, Ask Question, Delay, Reply Buttons, Interactive List, Condition, Set Variable, Apply Tag, Remove Tag, Create Lead, Human Handoff, End Flow. Questions validate text, email, or non-negative numeric input. Conditions support equals, contains, exists and numeric greater-than-or-equal. Text substitutes `{{variable}}` as plain text; no JavaScript, expression interpreter or arbitrary code runs.
 
-The editor uses @xyflow/react with a node library, drag/drop, connection handles, selected-node properties, pan/zoom/minimap, delete/duplicate, undo/redo, debounced draft saves, graph validation, publish/unpublish, immutable version history, version-to-draft restoration, JSON export/import and a simulator. Import size is capped at 100 KB. Draft edits use a revision compare-and-swap; conflicting edits require reload rather than silently overwriting another editor.
+The editor uses @xyflow/react. A step is added with a + on any line, from the list, or by dropping it on a line or a step, and is connected on both sides. Deleting a step joins its neighbours. Lines can also be pulled by hand, and the + on a line offers to remove it. There are step settings, pan and zoom, automatic order, copy, undo and redo, automatic saving, checks in plain words, publish and stop, a version history that can be brought back, a file copy, and a test. Import size is capped at 100 KB. Draft edits use a revision compare-and-swap; conflicting edits require reload rather than silently overwriting another editor.
 
 Validation rejects malformed data, duplicate IDs, missing targets, incorrect outgoing connections, unreachable nodes, cycles, unsafe variable names and missing required node properties. Condition nodes require both true/false branches. Graphs are bounded to 100 nodes/200 edges; execution is capped at 100 total steps.
 
@@ -24,7 +24,7 @@ Create Lead upserts one lead per execution, copies captured fields into the cont
 
 ## Simulator and templates
 
-Save and publish, then open Test. Each reset selects a fresh synthetic mock phone; it does not delete existing conversations. The simulator posts to `/bots/:id/simulate`, which queues the same persisted inbound event used by the messaging worker. It tests the published snapshot, displays real messages, variables, branches, execution status and errors, and leaves the conversation in Inbox. Current test history is limited to the latest 20 flow executions/100 messages.
+**Test** plays the draft in the browser. It saves nothing and needs no published version. After publishing, the second choice **Published** tests the real thing. Each restart selects a fresh synthetic mock phone; it does not delete existing conversations. This test posts to `/bots/:id/simulate`, which queues the same persisted inbound event used by the messaging worker. It tests the published snapshot, displays real messages, variables, branches, execution status and errors, and leaves the conversation in Inbox. Current test history is limited to the latest 20 flow executions/100 messages.
 
 Ten importable templates are present and exercised through the real worker: Welcome, Lead Generation, Product Enquiry, Service Enquiry, Quotation Request, Order Status, Appointment Booking, FAQ, Customer Support and Human Agent Transfer. Order, FAQ, product and appointment templates collect an enquiry and hand off for verified information. They never invent prices, order statuses, knowledge-base answers or confirmed availability.
 
@@ -38,7 +38,7 @@ Delay nodes accept 1–604800 seconds. They persist `wakeAt` in PostgreSQL and y
 
 Incoming messages during a delay are stored and refresh the customer service window; they do not skip the delay or answer a later question. Suspended tenants, closed conversations and human takeover hold timer work. Opt-out/deleted contacts cancel executions. A delayed resume outside the 24-hour service window times out without sending. A delay never grants permission to send free-form messages outside that window. Queued bot replies from failed, cancelled or timed-out executions fail instead of being delivered late.
 
-The builder exposes delay duration and question timeout; its simulator shows persisted deadlines in the workspace timezone. Existing schema-version-1 graphs get backward-compatible defaults when parsed. This milestone does not add scheduled flow triggers, recurring campaigns, or approved-template follow-ups.
+The builder exposes delay duration and question timeout. The test of the published version shows persisted deadlines in the workspace timezone, and the draft test can skip a wait. Existing schema-version-1 graphs get backward-compatible defaults when parsed. This milestone does not add scheduled flow triggers, recurring campaigns, or approved-template follow-ups.
 
 ## Interactive replies (mock provider)
 

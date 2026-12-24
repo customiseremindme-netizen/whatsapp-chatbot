@@ -6,7 +6,7 @@ Only the official Meta Cloud API is used (Graph API v27.0). Nothing here automat
 
 | | Client's own Meta app | Your platform Meta app |
 |---|---|---|
-| Entered by | The client, in **WhatsApp number** | The super admin, once in **WhatsApp setup**, then per client in **Businesses** |
+| Entered by | The client, in **WhatsApp number** | The super admin, once in **WhatsApp setup**, then per client in **Clients** |
 | Needs | Phone number ID, WhatsApp Business Account ID, App secret, permanent token | Phone number ID and WhatsApp Business Account ID |
 | Webhook | `/api/v1/webhooks/whatsapp/:connectionId` | `/api/v1/webhooks/whatsapp` |
 | Meta bills | The client | The platform owner |
