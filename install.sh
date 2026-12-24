@@ -108,10 +108,11 @@ if [ "$admins" = 0 ] || [ "$TASK" = password ]; then
     say "Set a new super admin password"
   fi
   ask ADMIN_EMAIL "Your email address"
+  ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
   while :; do
     ask_secret ADMIN_PASSWORD "Choose a password, 12 or more characters (not shown while typing)"
     [ "${#ADMIN_PASSWORD}" -ge 12 ] && break
-    [ -t 0 ] || stop "ADMIN_PASSWORD needs 12 or more characters"
+    [ -t 0 ] || stop "the website is running, but the super admin password is missing (12 or more characters). Run this in the server's terminal and answer the questions: sudo bash install.sh ${TASK:-email}"
     echo "That password is too short."; ADMIN_PASSWORD=
   done
   export ADMIN_NAME=${ADMIN_NAME:-} ADMIN_EMAIL ADMIN_PASSWORD
