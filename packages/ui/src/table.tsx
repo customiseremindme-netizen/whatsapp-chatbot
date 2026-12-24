@@ -15,7 +15,7 @@ export function Table({
         <tr className="text-xs text-muted">
           {head.map((name, index) => (
             <th key={index} scope="col" className="pb-3 pr-5 font-semibold">
-              {name}
+              {name || <span className="sr-only">Actions</span>}
             </th>
           ))}
         </tr>

@@ -31,6 +31,7 @@ import {
   Redo2,
   Trash2,
   Undo2,
+  Unlink,
   Upload,
   X,
 } from "lucide-react";
@@ -155,6 +156,8 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
     [future, setFuture] = useState<Flow[]>([]),
     [view, setView] = useState<View>("none"),
     [chosen, setChosen] = useState<Exit | null>(null),
+    // The place under a step that is being dragged in.
+    [over, setOver] = useState<Exit | null>(null),
     [fresh, setFresh] = useState(""),
     [testing, setTesting] = useState(""),
     [picking, setPicking] = useState(false);
@@ -264,16 +267,29 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
     addEventListener("keydown", keys);
     return () => removeEventListener("keydown", keys);
   });
-  const target = chosen ?? usualExit(nodes, edges, active);
-  function add(kind: NodeKind, position?: { x: number; y: number }) {
+  const target = over ?? chosen ?? usualExit(nodes, edges, active);
+  /** The place in the chatbot at a point on the screen: a +, a line or a step. */
+  function exitAt(x: number, y: number) {
+    for (const element of document.elementsFromPoint(x, y)) {
+      const plus = element.closest<HTMLElement>("[data-exit]")?.dataset.exit,
+        line = element.closest<SVGElement>(".react-flow__edge")?.dataset.id,
+        step = element.closest<HTMLElement>(".react-flow__node")?.dataset.id;
+      const edge = edges.find(({ id }) => id === line),
+        node = nodes.find(({ id }) => id === step);
+      const exit =
+        nodes.flatMap(exits).find((each) => exitKey(each) === plus) ??
+        (edge ? edgeExit(edge) : node && usualExit(nodes, edges, node));
+      if (exit) return exit;
+    }
+    return null;
+  }
+  function add(
+    kind: NodeKind,
+    at: Exit | null,
+    position?: { x: number; y: number },
+  ) {
     mark();
-    const result = insertStep(
-      nodes,
-      edges,
-      kind,
-      position ? null : target,
-      position,
-    );
+    const result = insertStep(nodes, edges, kind, at, position);
     setNodes(result.nodes);
     setEdges(result.edges);
     setChosen(null);
@@ -379,6 +395,7 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
       await api(`/bots/${id}`, { method: "DELETE" });
       setDirty(false);
       latest.current.dirty = false;
+      void client.invalidateQueries({ queryKey: ["subscription"] });
       toast(`“${name}” is deleted.`);
       router.push("/dashboard/bots");
     } catch (e) {
@@ -413,8 +430,11 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
         choicesOf(nodes, variable)?.find((o) => o.id === choice)?.title,
     }),
     // Everything the callbacks use comes from the values listed here.
-    [editable, problems, edges, nodes, testing, shown, chosen],
+    [editable, problems, edges, nodes, testing, shown, chosen, over],
   );
+  // Lines are thin, so the + on a line also offers to remove it.
+  const cuttable =
+    chosen && edges.find((edge) => exitKey(edgeExit(edge)) === exitKey(chosen));
   const close = () => {
     setView("none");
     setTesting("");
@@ -423,6 +443,7 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
   };
   return (
     <CanvasContext.Provider value={context}>
+      <h1 className="sr-only">Edit a chatbot</h1>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-3 py-2.5 sm:px-5">
         <Link
           href="/dashboard/bots"
@@ -540,16 +561,27 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
             if (!e.dataTransfer.types.includes(dragged)) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
+            // The + of the place under the pointer lights up.
+            const place = exitAt(e.clientX, e.clientY);
+            if ((place && exitKey(place)) !== (over && exitKey(over)))
+              setOver(place);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Element | null))
+              setOver(null);
           }}
           onDrop={(e) => {
             const kind = e.dataTransfer.getData(dragged) as NodeKind;
             if (!nodeKinds.includes(kind) || !editable) return;
             e.preventDefault();
-            const { x, y } = canvas.screenToFlowPosition({
-              x: e.clientX,
-              y: e.clientY,
-            });
-            add(kind, { x: x - 120, y: y - 30 });
+            const place = exitAt(e.clientX, e.clientY),
+              { x, y } = canvas.screenToFlowPosition({
+                x: e.clientX,
+                y: e.clientY,
+              });
+            setOver(null);
+            if (place) add(kind, place);
+            else add(kind, null, { x: x - 120, y: y - 30 });
           }}
         >
           <ReactFlow
@@ -595,6 +627,7 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
             maxZoom={1.6}
             panOnScroll
             zoomOnDoubleClick={false}
+            attributionPosition="top-right"
           >
             <Background gap={22} size={1.6} />
             <Controls showInteractive={false} fitViewOptions={{ maxZoom: 1 }}>
@@ -626,6 +659,7 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
           )}
         </div>
         <aside
+          aria-label="Steps and settings"
           className={cn(
             "border-line bg-surface lg:static lg:z-auto lg:flex lg:h-auto lg:w-[23rem] lg:shrink-0 lg:flex-col lg:rounded-none lg:border-l lg:shadow-none",
             shown === "none"
@@ -796,7 +830,8 @@ function Editor({ bot, onReload }: { bot: Bot; onReload: () => void }) {
                 <Palette
                   target={target}
                   nodes={nodes}
-                  onAdd={add}
+                  onAdd={(kind) => add(kind, target)}
+                  onCut={cuttable ? () => erase([], [cuttable.id]) : undefined}
                   onDrag={(event, kind) =>
                     event.dataTransfer.setData(dragged, kind)
                   }
@@ -959,11 +994,14 @@ function Palette({
   target,
   nodes,
   onAdd,
+  onCut,
   onDrag,
 }: {
   target: Exit | null;
   nodes: CanvasNode[];
   onAdd: (kind: NodeKind) => void;
+  /** Missing when nobody pointed at a line. */
+  onCut?: () => void;
   onDrag: (event: React.DragEvent, kind: NodeKind) => void;
 }) {
   const before = nodes.find((n) => n.id === target?.source),
@@ -987,6 +1025,12 @@ function Palette({
           "Press a step to add it."
         )}
       </p>
+      {onCut && (
+        <Button variant="outline" size="small" onClick={onCut}>
+          <Unlink aria-hidden size={15} />
+          Remove this connection
+        </Button>
+      )}
       {palette.map(([title, kinds]) => (
         <section key={title}>
           <h3 className="mb-2 text-sm font-bold">{title}</h3>

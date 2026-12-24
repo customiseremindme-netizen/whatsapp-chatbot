@@ -169,8 +169,9 @@ export function Demo({ scripts }: { scripts: DemoScript[] }) {
           <div
             ref={log}
             role="log"
+            tabIndex={0}
             aria-label="Sample chat"
-            className="flex flex-1 flex-col gap-2 overflow-y-auto scroll-smooth bg-page p-4"
+            className="flex flex-1 flex-col gap-2 overflow-y-auto scroll-smooth bg-page p-4 focus-visible:-outline-offset-2"
           >
             {lines.map((line, index) => (
               <Bubble key={index} from={line.from}>

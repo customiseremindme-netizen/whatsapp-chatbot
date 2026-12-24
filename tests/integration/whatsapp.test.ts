@@ -297,7 +297,7 @@ describe.sequential("connecting a WhatsApp number", () => {
         "POST",
         form(account()),
       ),
-    ).toContain("limit reached (1)");
+    ).toContain("plan has room for 1 WhatsApp number.");
     await db.tenantMembership.updateMany({
       where: { userId: client.userId },
       data: { role: "AGENT" },
@@ -684,7 +684,9 @@ describe.sequential("monthly message allowance", () => {
     ]);
     const response = await reply(c, chats[0]!.id);
     expect(response.status).toBe(403);
-    expect(await response.text()).toContain("Monthly message limit reached");
+    expect(await response.text()).toContain(
+      "This month's messages are used up",
+    );
     // Customers can still write, and the team still sees it.
     await receive(c, chats[0]!.from, "Are you there?");
     expect(

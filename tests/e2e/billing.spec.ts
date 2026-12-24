@@ -64,6 +64,27 @@ test("a failed payment changes nothing", async ({ page }) => {
     page.getByRole("heading", { name: "FREE", exact: true, level: 2 }),
   ).toBeVisible();
 });
+test("a client whose plan is full is led to the next plan", async ({
+  page,
+}) => {
+  await page.goto("/register?template=appointments");
+  await createAccount(page, { business: `Full ${unique()}` });
+  await page.waitForURL("**/dashboard", { timeout: 20000 });
+  await page
+    .getByRole("link", { name: "Chatbot Builder", exact: true })
+    .click();
+  await page.getByRole("button", { name: "New chatbot" }).click();
+  const window = page.getByRole("dialog");
+  await expect(window).toContainText("plan has room for 1 chatbot.");
+  const next = window.getByRole("link", { name: /^Go to / }),
+    plan = (await next.innerText()).slice("Go to ".length);
+  await next.click();
+  await expect(
+    page.getByRole("heading", { name: `Your plan, ${plan}, is one step away` }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Team", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^Go to / })).toBeVisible();
+});
 test("a client can start connecting a number and sees a plain error", async ({
   page,
 }) => {

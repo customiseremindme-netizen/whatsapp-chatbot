@@ -1,13 +1,11 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   canChangeMember,
   canManage,
   type Member,
   type Role,
-  type SubscriptionSummary,
 } from "@portalflow/shared";
 import {
   Alert,
@@ -25,8 +23,10 @@ import {
 } from "@portalflow/ui";
 import { Avatar } from "../../../components/avatar";
 import { useAction } from "../../../components/parts";
+import { Upgrade, usePlan } from "../../../components/upgrade";
 import { useIdentity } from "../../../components/workspace";
 import { api, post } from "../../../lib/api";
+import { plural } from "../../../lib/format";
 import { roleNames, roleNotes } from "../../../lib/labels";
 export default function Team() {
   const me = useIdentity(),
@@ -40,19 +40,14 @@ export default function Team() {
     queryKey: ["members", me.tenant.id],
     queryFn: () => api<Member[]>("/tenants/members"),
   });
-  const plan = useQuery({
-    queryKey: ["subscription", me.tenant.id],
-    queryFn: () => api<SubscriptionSummary>("/billing/subscription"),
-  });
   const roles: Role[] = [
     "AGENT",
     "MANAGER",
     ...(me.role === "OWNER" ? (["ADMIN"] as const) : []),
     "VIEWER",
   ];
-  const usage = plan.data?.usage,
-    places = plan.data?.limits.members ?? 0,
-    full = !!usage && usage.members + usage.invitations >= places;
+  const { plan, full, loading } = usePlan(),
+    waiting = plan?.usage.invitations ?? 0;
   return (
     <>
       <PageHeader title="Your team">
@@ -66,73 +61,75 @@ export default function Team() {
       {manager && (
         <Card className="mb-6">
           <h2 className="text-lg font-bold">Invite someone</h2>
-          {usage && (
-            <p className="mt-1 text-sm text-muted">
-              Your plan has room for {places}{" "}
-              {places === 1 ? "person" : "people"}. {usage.members}{" "}
-              {usage.members === 1 ? "is" : "are"} in your team
-              {usage.invitations > 0 &&
-                `, and ${usage.invitations} ${usage.invitations === 1 ? "invitation waits" : "invitations wait"} for an answer`}
-              .{" "}
-              {full && (
-                <Link
-                  href="/dashboard/billing"
-                  className="font-semibold text-link hover:underline"
-                >
-                  Get more places
-                </Link>
-              )}
+          {plan && (
+            <p className="mb-5 mt-1 text-sm text-muted">
+              {plural(plan.usage.members, "person is", "people are")} in your
+              team
+              {waiting > 0 &&
+                `, and ${plural(waiting, "invitation waits", "invitations wait")} for an answer`}
+              .
+              {!full("members") &&
+                ` Your plan has room for ${plan.limits.members}.`}
             </p>
           )}
-          <form
-            className="mt-5 grid gap-4 md:grid-cols-[1fr_14rem_auto] md:items-start"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              if (
-                await invite.run(async () => {
-                  await post("/tenants/invitations", { email, role });
-                  return `The invitation is on its way to ${email}.`;
-                })
-              )
-                setEmail("");
-            }}
-          >
-            <Field label="Email address">
-              <Input
-                type="email"
-                required
-                maxLength={254}
-                placeholder="name@business.com"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </Field>
-            <Field label="Role" hint={roleNotes[role]}>
-              <Select
-                value={role}
-                onChange={(event) => setRole(event.target.value as Role)}
+          {loading ? (
+            <Loading label="Loading your plan" rows={1} />
+          ) : full("members") ? (
+            <Upgrade limit="members" />
+          ) : (
+            <>
+              <form
+                className="grid gap-4 md:grid-cols-[1fr_14rem_auto] md:items-start"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (
+                    await invite.run(async () => {
+                      await post("/tenants/invitations", { email, role });
+                      return `The invitation is on its way to ${email}.`;
+                    })
+                  )
+                    setEmail("");
+                }}
               >
-                {roles.map((name) => (
-                  <option key={name} value={name}>
-                    {roleNames[name]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Button
-              className="md:mt-[1.65rem]"
-              loading={invite.busy}
-              disabled={!me.user.emailVerifiedAt}
-            >
-              Send invitation
-            </Button>
-          </form>
-          {!me.user.emailVerifiedAt && (
-            <p className="mt-4 text-sm text-warn">
-              Confirm your own email address first. Then you can invite people.
-            </p>
+                <Field label="Email address">
+                  <Input
+                    type="email"
+                    required
+                    maxLength={254}
+                    placeholder="name@business.com"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                  />
+                </Field>
+                <Field label="Role" hint={roleNotes[role]}>
+                  <Select
+                    value={role}
+                    onChange={(event) => setRole(event.target.value as Role)}
+                  >
+                    {roles.map((name) => (
+                      <option key={name} value={name}>
+                        {roleNames[name]}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Button
+                  className="md:mt-[1.65rem]"
+                  loading={invite.busy}
+                  disabled={!me.user.emailVerifiedAt}
+                >
+                  Send invitation
+                </Button>
+              </form>
+              {!me.user.emailVerifiedAt && (
+                <p className="mt-4 text-sm text-warn">
+                  Confirm your own email address first. Then you can invite
+                  people.
+                </p>
+              )}
+              {invite.problem && <div className="mt-4">{invite.problem}</div>}
+            </>
           )}
-          {invite.problem && <div className="mt-4">{invite.problem}</div>}
         </Card>
       )}
       <Card>

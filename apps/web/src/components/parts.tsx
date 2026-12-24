@@ -1,8 +1,11 @@
 "use client";
 import { useId, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 import { Alert, Button, Input, Status, toast } from "@portalflow/ui";
+import { ApiError } from "../lib/api";
 import { count, message } from "../lib/format";
 export function UsageBar({
   label,
@@ -122,18 +125,19 @@ export function Out({
 }
 /** Runs one change at a time. Success shows as a short message, a problem stays on the page. */
 export function useAction(...refresh: string[]) {
-  const client = useQueryClient();
+  const client = useQueryClient(),
+    own = usePathname().startsWith("/dashboard");
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState<unknown>(null);
   async function run(work: () => Promise<string | void>) {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const done = await work();
       if (done) toast(done);
       return true;
     } catch (e) {
-      setError(message(e));
+      setError(e);
       return false;
     } finally {
       setBusy(false);
@@ -141,7 +145,25 @@ export function useAction(...refresh: string[]) {
         await client.invalidateQueries({ queryKey: [key] });
     }
   }
-  return { busy, run, problem: error && <Alert>{error}</Alert> };
+  const problem = !!error && (
+    <Alert>
+      {message(error)}
+      {own &&
+        error instanceof ApiError &&
+        error.code === "ENTITLEMENT_LIMIT" && (
+          <>
+            {" "}
+            <Link
+              href="/dashboard/billing#plans"
+              className="font-bold underline underline-offset-4"
+            >
+              See the plans
+            </Link>
+          </>
+        )}
+    </Alert>
+  );
+  return { busy, run, problem };
 }
 export function Pager({
   page,

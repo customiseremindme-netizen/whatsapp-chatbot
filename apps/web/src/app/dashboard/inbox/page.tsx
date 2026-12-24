@@ -40,6 +40,8 @@ export default function Inbox() {
   );
   return (
     <div className="flex min-h-0 flex-1 border-line">
+      {/* On a phone an open chat takes the place of the list and its title. */}
+      {chat && <h1 className="sr-only lg:hidden">Inbox</h1>}
       <div
         className={cn(
           "w-full flex-col border-line bg-surface lg:flex lg:w-88 lg:shrink-0 lg:border-r",

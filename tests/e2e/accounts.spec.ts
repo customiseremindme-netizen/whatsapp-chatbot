@@ -34,8 +34,8 @@ test("register, update workspace, create and switch workspace, log out and back 
     page.getByRole("cell", { name: email, exact: false }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Send invitation" }),
-  ).toBeDisabled();
+    page.getByText(/plan has room for 1 person in your team/),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Toggle theme" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("button", { name: "Sign out" }).click();

@@ -3,9 +3,7 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import type { BillingInterval, PlanOffer } from "@portalflow/shared";
 import { cn, Status } from "@portalflow/ui";
-import { count, rupees } from "../lib/format";
-const plural = (value: number, one: string, many: string) =>
-  `${count(value)} ${value === 1 ? one : many}`;
+import { count, plural, rupees } from "../lib/format";
 export function PlanCards({
   plans,
   taxPercent,

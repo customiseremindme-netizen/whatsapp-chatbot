@@ -191,7 +191,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   return (
     <IdentityContext.Provider value={me.data}>
       <LiveContext.Provider value={live}>
-        <aside className="on-brand fixed inset-y-0 left-0 z-30 hidden w-64 bg-side text-on-side lg:block print:hidden">
+        <aside
+          aria-label="Side menu"
+          className="on-brand fixed inset-y-0 left-0 z-30 hidden w-64 bg-side text-on-side lg:block print:hidden"
+        >
           {side}
         </aside>
         {open && <Drawer onClose={() => setOpen(false)}>{side}</Drawer>}

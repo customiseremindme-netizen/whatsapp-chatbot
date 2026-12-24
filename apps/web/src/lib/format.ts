@@ -5,6 +5,9 @@ export const rupees = (paise: number) =>
     minimumFractionDigits: paise % 100 ? 2 : 0,
   });
 export const count = (value: number) => value.toLocaleString("en-IN");
+/** "1 chatbot", "5 chatbots", "1,000 contacts". */
+export const plural = (value: number, one: string, many: string) =>
+  `${count(value)} ${value === 1 ? one : many}`;
 export const day = (value: string | null, timeZone?: string) =>
   value
     ? new Date(value).toLocaleDateString("en-IN", {

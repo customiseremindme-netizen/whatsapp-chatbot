@@ -15,6 +15,7 @@ import {
 } from "@portalflow/ui";
 import { useAction } from "../../../components/parts";
 import { TemplatePicker } from "../../../components/template-picker";
+import { Upgrade, usePlan } from "../../../components/upgrade";
 import { useIdentity } from "../../../components/workspace";
 import { api, post } from "../../../lib/api";
 import { day } from "../../../lib/format";
@@ -27,15 +28,16 @@ interface Bot {
 export default function Bots() {
   const me = useIdentity(),
     router = useRouter(),
-    [adding, setAdding] = useState(false),
-    { busy, run, problem } = useAction("bots");
+    [open, setOpen] = useState<"pick" | "full" | null>(null),
+    { busy, run, problem } = useAction("bots", "subscription"),
+    { full } = usePlan();
   const bots = useQuery({
     queryKey: ["bots", me.tenant.id],
     queryFn: () => api<Bot[]>("/bots"),
   });
   const editable = ["OWNER", "ADMIN", "MANAGER"].includes(me.role);
   const add = editable && (
-    <Button onClick={() => setAdding(true)}>
+    <Button onClick={() => setOpen(full("bots") ? "full" : "pick")}>
       <Plus aria-hidden size={17} />
       New chatbot
     </Button>
@@ -92,8 +94,13 @@ export default function Bots() {
           ))}
         </ul>
       )}
-      {adding && (
-        <Dialog wide title="Pick a chatbot" onClose={() => setAdding(false)}>
+      {open === "full" && (
+        <Dialog title="Room for more chatbots" onClose={() => setOpen(null)}>
+          <Upgrade limit="bots" />
+        </Dialog>
+      )}
+      {open === "pick" && (
+        <Dialog wide title="Pick a chatbot" onClose={() => setOpen(null)}>
           <TemplatePicker
             busy={busy}
             onPick={(template) =>

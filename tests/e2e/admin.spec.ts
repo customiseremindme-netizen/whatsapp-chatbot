@@ -132,6 +132,7 @@ test("admin gives a plan without payment and the owner sees an enforced contact 
     await operator.getByRole("button", { name: "Add a plan" }).click();
     await window.getByLabel("Plan name", { exact: true }).fill(plan);
     await window.getByLabel("Contacts", { exact: true }).fill("1");
+    await window.getByLabel("Team members", { exact: true }).fill("2");
     await window.getByRole("button", { name: "Create plan" }).click();
     await expect(operator.getByRole("status")).toHaveText("Plan created.");
     await operator.getByRole("link", { name: "Clients", exact: true }).click();
@@ -154,26 +155,31 @@ test("admin gives a plan without payment and the owner sees an enforced contact 
       page.getByRole("heading", { name: plan, exact: true, level: 2 }),
     ).toBeVisible();
     await page.getByRole("link", { name: "Contacts", exact: true }).click();
-    for (const [name, phone] of [
-      ["Allowed", "+15555550801"],
-      ["Blocked", "+15555550802"],
-    ]) {
-      await page
-        .getByRole("button", { name: "Add contact", exact: true })
-        .click();
-      await page.getByLabel("Name", { exact: true }).fill(name!);
-      await page.getByLabel("Phone number").fill(phone!);
-      await page
-        .getByRole("button", { name: "Save contact", exact: true })
-        .click();
-      if (name === "Allowed")
-        await expect(
-          page.getByRole("cell", { name: `${name} ${phone}` }),
-        ).toBeVisible();
-    }
+    const add = page.getByRole("button", { name: "Add contact", exact: true });
+    await add.click();
+    await page.getByLabel("Name", { exact: true }).fill("Allowed");
+    await page.getByLabel("Phone number").fill("+15555550801");
+    await page
+      .getByRole("button", { name: "Save contact", exact: true })
+      .click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "contacts limit reached" }),
+      page.getByRole("cell", { name: "Allowed +15555550801" }),
     ).toBeVisible();
+    // The page counts again after a change, which takes a moment.
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await add.click();
+      await expect(page.getByRole("dialog")).toContainText(
+        `The ${plan} plan has room for 1 contact.`,
+        { timeout: 500 },
+      );
+    }).toPass();
+    await page.keyboard.press("Escape");
+    // The team has a free place, so the form is there. It waits for a confirmed address.
+    await page.getByRole("link", { name: "Team", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Send invitation" }),
+    ).toBeDisabled();
   } finally {
     // Take the test plan off sale, so it does not stay on the pricing page.
     const csrf = (await context.cookies()).find((c) => c.name === "pf_csrf");

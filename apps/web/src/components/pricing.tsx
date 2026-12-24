@@ -31,6 +31,7 @@ export function PlansWithSlider({
           </div>
         )}
       </Card>
+      <h2 className="sr-only">Plans</h2>
       <PlanCards
         plans={pricing.plans}
         taxPercent={pricing.taxPercent}

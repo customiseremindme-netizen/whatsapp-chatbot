@@ -1,19 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { canManage, type SubscriptionSummary } from "@portalflow/shared";
+import { canManage } from "@portalflow/shared";
 import { Notice, PageHeader } from "@portalflow/ui";
 import { MetaCosts, Numbers } from "../../../components/numbers";
+import { usePlan } from "../../../components/upgrade";
 import { useIdentity } from "../../../components/workspace";
-import { api } from "../../../lib/api";
+import { plural } from "../../../lib/format";
 export default function WhatsApp() {
   const me = useIdentity(),
-    manager = canManage(me.role);
-  const plan = useQuery({
-    queryKey: ["subscription", me.tenant.id],
-    queryFn: () => api<SubscriptionSummary>("/billing/subscription"),
-  });
-  const limit = plan.data?.limits.numbers;
+    manager = canManage(me.role),
+    { plan } = usePlan();
   return (
     <>
       <PageHeader title="WhatsApp number">
@@ -24,7 +20,7 @@ export default function WhatsApp() {
           <Numbers
             path="/whatsapp/connections"
             queryKey={["connections", me.tenant.id]}
-            limit={limit}
+            limit={plan?.limits.numbers}
           />
           <p className="text-sm leading-relaxed text-muted">
             Meta sometimes renames its buttons, so the words may differ a
@@ -36,11 +32,11 @@ export default function WhatsApp() {
               Chatbot Builder
             </Link>
             .
-            {limit !== undefined && (
+            {plan && (
               <>
                 {" "}
-                Your {plan.data!.planName} plan has room for {limit}{" "}
-                {limit === 1 ? "number" : "numbers"}.{" "}
+                Your {plan.planName} plan has room for{" "}
+                {plural(plan.limits.numbers, "number", "numbers")}.{" "}
                 <Link
                   href="/dashboard/billing#plans"
                   className="font-semibold text-link hover:underline"

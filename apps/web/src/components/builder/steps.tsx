@@ -201,6 +201,7 @@ function AddHere({
       type="button"
       aria-label={title ? `Add a step after “${title}”` : "Add a step here"}
       aria-pressed={chosen}
+      data-exit={exitKey(exit)}
       className={cn(
         dot,
         chosen
@@ -311,7 +312,7 @@ export const StepCard = memo(function StepCard({
               {editable && !taken.has(exitKey(exit)) && (
                 <span
                   style={{ left }}
-                  className="absolute top-full z-10 -translate-x-1/2 pt-5"
+                  className="absolute top-full z-10 mt-5 -translate-x-1/2"
                 >
                   <AddHere exit={exit} title={exit.title} />
                 </span>

@@ -140,10 +140,17 @@ export default function Billing() {
       </Button>
     );
   };
-  const order =
-    canBuy && !returned && plan.source === "FREE"
-      ? data.plans.find((offer) => offer.id === chosen && !offer.isDefault)
-      : undefined;
+  const picked =
+      canBuy && !returned
+        ? data.plans.find(
+            (offer) =>
+              offer.id === chosen &&
+              offer.id !== plan.planId &&
+              !offer.isDefault,
+          )
+        : undefined,
+    // Without a paid plan there is nothing to compare, so the payment is one press away.
+    order = ["FREE", "TRIAL"].includes(plan.source) ? picked : undefined;
   return (
     <div className="space-y-6">
       <PageHeader title="Plan and usage" />
@@ -388,7 +395,7 @@ export default function Billing() {
           currentPlanId={plan.planId}
           currentInterval={plan.interval}
           highlight={
-            order ? { planId: order.id, text: "Your choice" } : undefined
+            picked ? { planId: picked.id, text: "Your choice" } : undefined
           }
           action={buy}
         />

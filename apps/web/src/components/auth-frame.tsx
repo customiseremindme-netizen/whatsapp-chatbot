@@ -17,13 +17,15 @@ export function AuthFrame({
   aside?: React.ReactNode;
 }>) {
   const home = (
-    <Link
-      href="/"
-      className="on-brand flex min-h-11 w-fit items-center gap-2.5 font-display text-xl font-extrabold tracking-tight"
-    >
-      <Mark inverse />
-      <BrandName />
-    </Link>
+    <header>
+      <Link
+        href="/"
+        className="on-brand flex min-h-11 w-fit items-center gap-2.5 font-display text-xl font-extrabold tracking-tight"
+      >
+        <Mark inverse />
+        <BrandName />
+      </Link>
+    </header>
   );
   const content = (
     <>
@@ -45,7 +47,9 @@ export function AuthFrame({
     <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="flex flex-col bg-brand px-5 py-3 text-on-brand lg:p-12">
         {home}
-        <div className="my-auto hidden max-w-md py-10 lg:block">{aside}</div>
+        <aside className="my-auto hidden max-w-md py-10 lg:block">
+          {aside}
+        </aside>
       </div>
       <main className="flex flex-1 items-center justify-center bg-surface px-5 py-9 sm:px-10">
         <div className="w-full max-w-md">{content}</div>

@@ -110,8 +110,9 @@ function Log({
     <div
       ref={log}
       role="log"
+      tabIndex={0}
       aria-label={label}
-      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto scroll-smooth bg-page p-4"
+      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto scroll-smooth bg-page p-4 focus-visible:-outline-offset-2"
     >
       {children}
     </div>

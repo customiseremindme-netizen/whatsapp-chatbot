@@ -87,7 +87,7 @@ export function People() {
                     <Button
                       variant="outline"
                       size="small"
-                      aria-label={`Turn off two-step sign-in for ${person.name}`}
+                      aria-label={`Lost their phone? ${person.name}`}
                       onClick={() => setOpen(person)}
                     >
                       Lost their phone?

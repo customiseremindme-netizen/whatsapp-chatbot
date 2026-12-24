@@ -259,8 +259,9 @@ function History({
     <div
       ref={box}
       role="log"
+      tabIndex={0}
       aria-label="Messages"
-      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-page p-4 sm:p-5"
+      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-page p-4 focus-visible:-outline-offset-2 sm:p-5"
       onScroll={({ currentTarget: area }) => {
         atEnd.current =
           area.scrollHeight - area.scrollTop - area.clientHeight < 80;

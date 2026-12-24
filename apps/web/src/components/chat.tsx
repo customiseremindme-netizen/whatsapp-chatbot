@@ -27,6 +27,7 @@ export function Bubble({
 export function Typing() {
   return (
     <span
+      role="img"
       aria-label="Chatbot is typing"
       className="enter flex w-fit gap-1 rounded-2xl rounded-bl-md bg-surface px-4 py-3.5 shadow-sm"
     >

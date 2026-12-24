@@ -154,14 +154,20 @@ export async function assertActive(
   const summary = await subscriptionSummary(tx, tenantId);
   if (!summary.active)
     throw new EntitlementError(
-      "Workspace access is inactive or expired. Open Plan and usage to renew, or contact support.",
+      "This workspace is paused or its plan has ended. Open Plan and usage, or contact support.",
     );
   return summary;
 }
+const rooms = {
+  contacts: ["contact", "contacts"],
+  bots: ["chatbot", "chatbots"],
+  members: ["person", "people"],
+  numbers: ["WhatsApp number", "WhatsApp numbers"],
+} as const;
 export async function assertCapacity(
   tx: Prisma.TransactionClient,
   tenantId: string,
-  resource: "contacts" | "bots" | "members" | "numbers",
+  resource: keyof typeof rooms,
   reserveInvitations = false,
 ) {
   const summary = await assertActive(tx, tenantId);
@@ -170,13 +176,14 @@ export async function assertCapacity(
     (resource === "members" && reserveInvitations
       ? summary.usage.invitations
       : 0);
-  if (used >= summary.limits[resource])
+  const limit = summary.limits[resource];
+  if (used >= limit)
     throw new EntitlementError(
-      `${resource === "numbers" ? "WhatsApp numbers" : resource} limit reached (${summary.limits[resource]}). Upgrade in Plan and usage, or remove unused items.`,
+      `The ${summary.planName} plan has room for ${limit.toLocaleString("en-IN")} ${rooms[resource][limit === 1 ? 0 : 1]}. Choose a bigger plan, or remove one first.`,
     );
 }
 export const QUOTA_MESSAGE =
-  "Monthly message limit reached. Buy more messages or upgrade in Plan and usage.";
+  "This month's messages are used up. Buy more messages or choose a bigger plan.";
 /**
  * Reserve one real WhatsApp message. The plan allowance is used first, then purchased messages.
  * The caller holds the tenant lock, so two workers can never spend the same message.

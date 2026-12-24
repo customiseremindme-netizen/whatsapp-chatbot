@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { makeNode, type Flow } from "../../packages/shared/src";
 import { register, unique, useWorker } from "./support";
 useWorker();
@@ -220,4 +220,61 @@ test("build with the step list, test the draft before publishing, undo and come 
   await expect(
     page.getByRole("heading", { name: "No leads yet" }),
   ).toBeVisible();
+});
+test("a step can be dropped behind another one, or dropped loose and connected by hand", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await register(page, `Drop ${unique()}`);
+  await newChatbot(page, "Lead Generation Bot");
+  const steps = page.locator(".react-flow__node"),
+    lines = page.locator(".react-flow__edge"),
+    question = steps.filter({ hasText: "What is your name?" });
+  await expect(question).toBeVisible();
+  const before = [await steps.count(), await lines.count()] as const;
+  const list = page.getByRole("complementary", { name: "Steps and settings" });
+  await list.getByRole("button", { name: /^Send a message/ }).dragTo(question);
+  await expect(steps).toHaveCount(before[0] + 1);
+  await expect(lines).toHaveCount(before[1] + 1);
+  await page.getByLabel("Message", { exact: true }).fill("Nice to meet you!");
+  await saved(page);
+  await page.getByRole("button", { name: "Test", exact: true }).click();
+  const chat = page.getByRole("log", { name: "Test chat" });
+  await expect(chat.getByText("What is your name?")).toBeVisible();
+  await say(page, "Ravi");
+  await expect(chat.getByText("Nice to meet you!")).toBeVisible();
+  await expect(chat.getByText("What is your email address?")).toBeVisible();
+  await page.getByRole("button", { name: "Close the test" }).click();
+
+  await list.getByRole("button", { name: /^Ask a question/ }).dragTo(
+    page.locator(".react-flow__pane"),
+    // Beside the chatbot, where nothing stands.
+    { targetPosition: { x: 130, y: 300 } },
+  );
+  await expect(steps).toHaveCount(before[0] + 2);
+  await expect(lines).toHaveCount(before[1] + 1);
+  await expect(page.getByText(/No step leads here/)).toBeVisible();
+  const middle = async (handle: Locator) => {
+    const { x, y, width, height } = (await handle.boundingBox())!;
+    return [x + width / 2, y + height / 2] as const;
+  };
+  const loose = page.locator(".react-flow__node.selected");
+  await page.mouse.move(...(await middle(loose.locator(".source"))));
+  await page.mouse.down();
+  await page.mouse.move(...(await middle(question.locator(".target"))), {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await expect(lines).toHaveCount(before[1] + 2);
+
+  // The + on a line also takes that line away.
+  const id = await question.getAttribute("data-id");
+  await page.locator(`[data-exit="${id}|"]`).click();
+  await list.getByRole("button", { name: "Remove this connection" }).click();
+  await expect(lines).toHaveCount(before[1] + 1);
+  await expect(
+    list.getByRole("button", { name: "Remove this connection" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(lines).toHaveCount(before[1] + 2);
 });

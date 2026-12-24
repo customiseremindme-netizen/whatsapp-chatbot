@@ -6,6 +6,7 @@ import type { ContactRecord } from "@portalflow/shared";
 import {
   Button,
   Cell,
+  Dialog,
   Empty,
   PageHeader,
   Row,
@@ -15,14 +16,16 @@ import {
 import { Avatar } from "../../../components/avatar";
 import { ContactForm } from "../../../components/contact-form";
 import { Listing, useList } from "../../../components/listing";
+import { Upgrade, usePlan } from "../../../components/upgrade";
 import { useIdentity } from "../../../components/workspace";
 export default function Contacts() {
   const me = useIdentity(),
     writable = me.role !== "VIEWER",
-    list = useList<ContactRecord>(["contacts", me.tenant.id], "/contacts");
-  const [open, setOpen] = useState<ContactRecord | "new" | null>(null);
+    list = useList<ContactRecord>(["contacts", me.tenant.id], "/contacts"),
+    { full } = usePlan();
+  const [open, setOpen] = useState<ContactRecord | "new" | "full" | null>(null);
   const add = writable && (
-    <Button onClick={() => setOpen("new")}>
+    <Button onClick={() => setOpen(full("contacts") ? "full" : "new")}>
       <Plus aria-hidden size={18} />
       Add contact
     </Button>
@@ -121,7 +124,12 @@ export default function Contacts() {
           </Table>
         )}
       </Listing>
-      {open && (
+      {open === "full" && (
+        <Dialog title="Room for more contacts" onClose={() => setOpen(null)}>
+          <Upgrade limit="contacts" />
+        </Dialog>
+      )}
+      {open && open !== "full" && (
         <ContactForm
           contact={open === "new" ? null : open}
           onClose={() => setOpen(null)}
