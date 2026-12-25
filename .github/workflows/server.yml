@@ -20,6 +20,13 @@ jobs:
       PASSWORD: only-for-this-check-1
     steps:
       - uses: actions/checkout@v4
+      - name: The installer names a program that is in the way
+        run: |
+          sudo python3 -m http.server 443 > /dev/null 2>&1 &
+          sleep 2
+          sudo DOMAIN=localhost bash install.sh < /dev/null 2>&1 | tee /tmp/busy.txt
+          sudo pkill -f "http.server 443"
+          grep "of this server: python3" /tmp/busy.txt
       - name: A new server prepares itself
         run: |
           sudo cp -a . /opt/whatsapp-chatbot

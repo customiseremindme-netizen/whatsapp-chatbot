@@ -68,6 +68,8 @@ DOMAIN=$DOMAIN bash install.sh < /dev/null
 docker compose -f docker-compose.prod.yml --env-file .env.production ps
 if curl -skf -o /dev/null -m 20 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/v1/health"; then
   echo "PREPARED: https://$DOMAIN is running. Now type in this server's terminal: bash finish.sh"
-else
+elif docker ps -q --filter label=com.docker.compose.project=portalflow --filter label=com.docker.compose.service=web | grep -q .; then
   echo "STARTED: https://$DOMAIN does not answer yet. Check that its A record points to this server."
+else
+  echo "FAILED: the website did not start. The lines above say why. To try again, type in this server's terminal: bash finish.sh"
 fi

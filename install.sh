@@ -40,6 +40,9 @@ ask_admin() { # ask_admin [new]: the super admin's email address and password, a
     ask_secret ADMIN_PASSWORD "Choose a password, 12 or more characters (not shown while typing)"
   done
 }
+web_ports() { # the programs that answer on the web ports of this server
+  ss -Hltnp 'sport = :80 or sport = :443' 2>/dev/null | sed -n 's/.*users:(("\([^"]*\)".*/\1/p' | sort -u | paste -sd' ' - || true
+}
 saved() { sed -n "s/^$1='\{0,1\}\([^']*\)'\{0,1\}$/\1/p" "$SETTINGS" | head -1; }
 [ "$(id -u)" = 0 ] || stop "run it as the administrator: sudo bash install.sh"
 command -v openssl >/dev/null || stop "openssl is missing. Install it with: apt-get install -y openssl"
@@ -49,6 +52,11 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
   curl -fsSL https://get.docker.com | sh
 fi
 docker info >/dev/null 2>&1 || stop "Docker is installed but not running. Try: systemctl start docker"
+# Only one program can answer visitors. Say so before asking anything, unless it is this website itself.
+if [ -z "$(docker ps -q --filter label=com.docker.compose.project=portalflow --filter label=com.docker.compose.service=caddy)" ]; then
+  others=$(web_ports)
+  [ -z "$others" ] || stop "another program already uses the web ports 80 and 443 of this server: $others. This website needs them for itself. Use a server of its own, or remove that program and run this again"
+fi
 first=$([ -f "$SETTINGS" ] && echo no || echo yes)
 
 if [ ! -f "$SETTINGS" ]; then
@@ -116,7 +124,16 @@ fi
 say "Building the website. The first time takes several minutes."
 compose build ${BUILD_OPTIONS:-}
 say "Starting"
-compose up -d --wait --wait-timeout 300 || { compose ps; compose logs --tail 40; stop "the website did not start. Send the lines above to your developer"; }
+start() { compose up -d --wait --wait-timeout 300; }
+start || {
+  others=$(web_ports)
+  echo "Not everything started. On the web ports now: ${others:-nothing}. Trying once more."
+  sleep 10
+  start
+} || {
+  compose ps; compose logs --tail 40
+  stop "the website did not start. Send the lines above to your developer"
+}
 # Each update leaves the previous version behind, about 3 GB. Other programs are not touched.
 docker image prune --force --filter label=app=portalflow > /dev/null || true
 
