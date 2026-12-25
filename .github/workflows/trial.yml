@@ -23,7 +23,9 @@ jobs:
       - name: Start it, as for a first visitor
         run: time bash .devcontainer/start.sh
       - name: Start it again, as after a sleep
-        run: time bash .devcontainer/start.sh
+        run: |
+          sudo systemctl restart docker
+          time bash .devcontainer/start.sh
       - name: Press the first buttons
         run: |
           site=http://localhost:8080
@@ -37,6 +39,7 @@ jobs:
           expect "start page" 200 "$(code $site/start/)"
           expect "home page" 200 "$(code -H 'Cookie: trial=1' $site/)"
           expect "mailbox" 200 "$(code $site/emails/)"
+          expect "emails are still there after a sleep" true "$(curl -s $site/emails/api/v1/messages | jq '.total > 0')"
           expect "another website cannot sign in" 403 "$(sign_in https://elsewhere.example admin@portalflow.example)"
           expect "owner signs in from GitHub's address" 201 "$(sign_in https://check-8080.app.github.dev admin@portalflow.example)"
           expect "owner signs in as GitHub passes it on" 201 "$(sign_in $site admin@portalflow.example)"

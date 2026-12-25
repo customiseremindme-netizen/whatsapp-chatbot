@@ -191,7 +191,7 @@ sudo bash infrastructure/server/restore.sh backups/FILE_NAME.dump
 
 Backups are saved every night in the `backups` folder and the newest 14 are kept. They are on the same server, so **download a copy every week**. Each backup has a `.settings` file with your private keys. Keep both files, and keep them private.
 
-GitHub checks every week if a building block of the website has a known security problem. Look at **Actions → Weekly security check** on GitHub. A red cross means that a developer has to update something first. Then run the command above.
+As soon as this version is the main one on GitHub (the branch `main`), GitHub checks every week if a building block of the website has a known security problem. Look at **Actions → Weekly security check** on GitHub. A red cross means that a developer has to update something first. Then run the command above.
 
 ## If something is wrong
 

@@ -62,7 +62,9 @@ services:
   emails:
     image: axllent/mailpit:v1.27
     restart: unless-stopped
-    environment: { MP_WEBROOT: /emails }
+    # Kept in a file, so the emails are still there after a sleep.
+    environment: { MP_WEBROOT: /emails, MP_DATABASE: /data/emails.db }
+    volumes: [emails:/data]
   prepare:
     <<: *program
     build:
@@ -124,3 +126,4 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  emails:
