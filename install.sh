@@ -25,6 +25,21 @@ ask_secret() { # never shown on the screen
   read -r -s -p "$question: " answer; echo
   printf -v "$name" '%s' "$answer"
 }
+ask_admin() { # ask_admin [new]: the super admin's email address and password, and the name of a new one
+  if [ "${1:-}" = new ]; then ask ADMIN_NAME "Your name"; fi
+  while :; do
+    ask ADMIN_EMAIL "Your email address"
+    [[ "$ADMIN_EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || [ ! -t 0 ] && break
+    echo "That is not an email address."; ADMIN_EMAIL=
+  done
+  ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+  while [ "${#ADMIN_PASSWORD}" -lt 12 ]; do
+    [ -t 0 ] || stop "the website is running, but the super admin password is missing (12 or more characters). Run this in the server's terminal and answer the questions: sudo bash install.sh ${TASK:-email}"
+    [ -z "$ADMIN_PASSWORD" ] || echo "That password is too short."
+    ADMIN_PASSWORD=
+    ask_secret ADMIN_PASSWORD "Choose a password, 12 or more characters (not shown while typing)"
+  done
+}
 saved() { sed -n "s/^$1='\{0,1\}\([^']*\)'\{0,1\}$/\1/p" "$SETTINGS" | head -1; }
 [ "$(id -u)" = 0 ] || stop "run it as the administrator: sudo bash install.sh"
 command -v openssl >/dev/null || stop "openssl is missing. Install it with: apt-get install -y openssl"
@@ -34,6 +49,7 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
   curl -fsSL https://get.docker.com | sh
 fi
 docker info >/dev/null 2>&1 || stop "Docker is installed but not running. Try: systemctl start docker"
+first=$([ -f "$SETTINGS" ] && echo no || echo yes)
 
 if [ ! -f "$SETTINGS" ]; then
   say "A few questions. Press Enter to accept the value in [brackets]."
@@ -92,6 +108,11 @@ EOF
 fi
 compose() { docker compose -f docker-compose.prod.yml --env-file "$SETTINGS" "$@"; }
 
+if [ "$first" = yes ] && [ -t 0 ]; then # all questions first, so nobody has to wait for the next one
+  say "Your own login as the super admin"
+  ask_admin new
+fi
+
 say "Building the website. The first time takes several minutes."
 compose build ${BUILD_OPTIONS:-}
 say "Starting"
@@ -102,19 +123,12 @@ docker image prune --force --filter label=app=portalflow > /dev/null || true
 admins=$(compose exec -T postgres psql -U portalflow -d portalflow -tAc 'select count(*) from "User" where "platformAdmin"')
 if [ "$admins" = 0 ] || [ "$TASK" = password ]; then
   if [ "$admins" = 0 ]; then
-    say "Create your own super admin account"
-    ask ADMIN_NAME "Your name"
+    say "Creating your own super admin account"
+    ask_admin new
   else
     say "Set a new super admin password"
+    ask_admin
   fi
-  ask ADMIN_EMAIL "Your email address"
-  ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
-  while :; do
-    ask_secret ADMIN_PASSWORD "Choose a password, 12 or more characters (not shown while typing)"
-    [ "${#ADMIN_PASSWORD}" -ge 12 ] && break
-    [ -t 0 ] || stop "the website is running, but the super admin password is missing (12 or more characters). Run this in the server's terminal and answer the questions: sudo bash install.sh ${TASK:-email}"
-    echo "That password is too short."; ADMIN_PASSWORD=
-  done
   export ADMIN_NAME=${ADMIN_NAME:-} ADMIN_EMAIL ADMIN_PASSWORD
   compose run --rm --no-deps -T -e ADMIN_NAME -e ADMIN_EMAIL -e ADMIN_PASSWORD api pnpm --silent --filter @portalflow/database create-admin
 fi

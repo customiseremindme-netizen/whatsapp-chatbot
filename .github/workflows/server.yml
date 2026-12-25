@@ -26,8 +26,7 @@ jobs:
           time sudo DOMAIN=localhost bash infrastructure/server/first-start.sh 2>&1 | tee prepared.txt
           grep PREPARED prepared.txt
       - name: The owner answers the questions
-        working-directory: /opt/whatsapp-chatbot
-        run: time sudo ADMIN_NAME=Owner ADMIN_EMAIL=owner@example.com ADMIN_PASSWORD="$PASSWORD" bash install.sh email
+        run: time sudo ADMIN_NAME=Owner ADMIN_EMAIL=owner@example.com ADMIN_PASSWORD="$PASSWORD" bash /root/finish.sh
       - name: Sign in, save a backup and put it back
         working-directory: /opt/whatsapp-chatbot
         run: |

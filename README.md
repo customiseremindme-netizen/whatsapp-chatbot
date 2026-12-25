@@ -19,7 +19,7 @@ A WhatsApp chatbot service you can sell as a subscription. Clients connect their
 
 ## Try it without installing anything
 
-[Open the free trial](https://codespaces.new/customiseremindme-netizen/whatsapp-chatbot/tree/claude/wizardly-franklin-hs1usc?quickstart=1) in a GitHub codespace. It starts the whole website with sample clients, pretend payments and a mailbox, and opens a start page with one-press sign-ins. The files are in `.devcontainer`. With Docker it also runs on your own computer, at http://localhost:8080:
+[Open the free trial](https://codespaces.new/customiseremindme-netizen/whatsapp-chatbot?quickstart=1) in a GitHub codespace. It starts the whole website with sample clients, pretend payments and a mailbox, and opens a start page with one-press sign-ins. The files are in `.devcontainer`. With Docker it also runs on your own computer, at http://localhost:8080:
 
 ```sh
 bash .devcontainer/start.sh

@@ -15,7 +15,7 @@ A client never sees another client or your admin panel.
 
 You can use the whole website before you pay for anything. GitHub lends you a computer for it, so your other websites do not get slower. A normal GitHub account includes about 60 hours a month. If you have no payment card saved at GitHub, it stops when they are used up and costs nothing.
 
-1. On a computer, open **[the free trial](https://codespaces.new/customiseremindme-netizen/whatsapp-chatbot/tree/claude/wizardly-franklin-hs1usc?quickstart=1)** and sign in to GitHub.
+1. On a computer, open **[the free trial](https://codespaces.new/customiseremindme-netizen/whatsapp-chatbot?quickstart=1)** and sign in to GitHub.
 2. Press the green button to create the codespace. A page with code opens first. You do not need it, but keep it open.
 3. A second tab opens with your website and shows the progress. If your browser blocks it, allow the pop-up. The first start takes 5 to 10 minutes.
 4. Use the buttons on that page: the website, your super admin panel, a client's panel, and the emails it sends.
@@ -25,7 +25,7 @@ Payments, WhatsApp messages and emails are pretend there, so nothing reaches a r
 - **It goes to sleep** after about 30 minutes without use. Open the same link and press **Resume this codespace**. Your changes are still there.
 - **Newer versions** are fetched each time you open it.
 - **When you are done**, open [github.com/codespaces](https://github.com/codespaces) and delete it. GitHub does that by itself after 30 days without use.
-- **If the link does not work**, open your repository on GitHub, choose the branch `claude/wizardly-franklin-hs1usc`, press **Code → Codespaces** and create one there.
+- **If the link does not work**, open your repository on GitHub, press **Code → Codespaces** and create one there.
 
 The trial cannot receive real WhatsApp messages. For that the website has to be online (Part 1).
 
@@ -37,34 +37,34 @@ You need:
 - A web address for it, such as `app.yourbusiness.com`. In your domain's DNS settings, add an **A record** for `app` that points to the server's IP address.
 - An email account for sending emails, such as a Hostinger mailbox.
 
-Open the server's terminal (Hostinger has a **Browser terminal** button) and run these one at a time:
+**If your assistant prepared the server for you**, open the server's terminal (Hostinger has a **Browser terminal** button), run this one command and follow what it says:
 
 ```bash
-sudo git clone https://github.com/customiseremindme-netizen/whatsapp-chatbot.git /opt/whatsapp-chatbot
+bash finish.sh
 ```
 
-```bash
-cd /opt/whatsapp-chatbot && sudo bash install.sh
-```
+**If you do it yourself**, open the terminal and do these steps in order.
 
-If `install.sh` is not found, the new version is still on its own branch. Run `sudo git -C /opt/whatsapp-chatbot checkout claude/wizardly-franklin-hs1usc` and try again.
-
-The installer asks for your web address, the email account, and a password for your own login. It then sets up the database, the security certificate and nightly backups.
-
-**If your code on GitHub is private** (recommended), the server needs its own key to read it. Do this before the first command above. It is needed once.
-
-1. Make the key. The command prints one line that starts with `ssh-ed25519`. Copy it.
+1. Your project on GitHub is private, so the server needs a key of its own to read it. This command makes the key and prints one line that starts with `ssh-ed25519`. Copy that line.
 
 ```bash
 sudo ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519 && sudo cat /root/.ssh/id_ed25519.pub
 ```
 
-2. On GitHub open your repository, then **Settings → Deploy keys → Add deploy key**. Paste the line and leave **Allow write access** off.
-3. Download the code with this command instead of the first one above. If it asks whether you want to continue, type `yes`.
+2. On GitHub open your repository, then **Settings → Deploy keys → Add deploy key**. Paste the line, leave **Allow write access** off and press **Add key**. The server can then read your project, but not change it.
+3. Download the website. If it asks whether you want to continue, type `yes`.
 
 ```bash
 sudo git clone git@github.com:customiseremindme-netizen/whatsapp-chatbot.git /opt/whatsapp-chatbot
 ```
+
+4. Install it.
+
+```bash
+cd /opt/whatsapp-chatbot && sudo bash install.sh
+```
+
+The installer first asks for your web address, the email account, and a name, email address and password for your own login. Then it works by itself for a few minutes and sets up the database, the security certificate and nightly backups.
 
 When it finishes, open your address, sign in and press **Super admin** in the menu. The **Setup checklist** there always shows what is done and what is left.
 
@@ -191,7 +191,7 @@ sudo bash infrastructure/server/restore.sh backups/FILE_NAME.dump
 
 Backups are saved every night in the `backups` folder and the newest 14 are kept. They are on the same server, so **download a copy every week**. Each backup has a `.settings` file with your private keys. Keep both files, and keep them private.
 
-As soon as this version is the main one on GitHub (the branch `main`), GitHub checks every week if a building block of the website has a known security problem. Look at **Actions → Weekly security check** on GitHub. A red cross means that a developer has to update something first. Then run the command above.
+GitHub checks every week if a building block of the website has a known security problem. Look at **Actions → Weekly security check** on GitHub. A red cross means that a developer has to update something first. Then run the command above.
 
 ## If something is wrong
 

@@ -23,10 +23,10 @@ Answers can be given as variables for an install without questions: `DOMAIN`, `S
 
 1. Fill in `DOMAIN` and save the script as the post-install script. Create the server with Ubuntu 24.04. The script writes to the log of the hosting company, at Hostinger `/post_install.log`.
 2. Add the A record as soon as the server has its IP address. The certificate is requested again by itself until the record works.
-3. The owner opens the server's terminal and runs `cd /opt/whatsapp-chatbot && sudo bash install.sh email`. It asks for the email account and the owner's login, so nobody else sees them.
+3. The owner opens the server's terminal and types `bash finish.sh`. With a private repository it first shows the server's own key, which the owner adds under **Settings → Deploy keys** without write access, and goes on by itself once GitHub accepts it. Then it asks for the email account and the owner's login, so nobody else sees them.
 4. Allow only ports 22, 80 and 443 in the firewall.
 
-The repository has to be public while the script runs. With a private one, use Part 1 of the [owner guide](OWNER_GUIDE.md).
+With a public repository the script also builds and starts the website before anyone logs in. The key stays on the server, and `update.sh` uses it later.
 
 ### Settings
 
