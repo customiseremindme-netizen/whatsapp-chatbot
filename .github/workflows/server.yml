@@ -46,6 +46,7 @@ jobs:
           sudo bash infrastructure/server/backup.sh
           saved=$(sudo sh -c 'ls backups/*.dump' | head -1)
           sudo CONFIRM=restore bash infrastructure/server/restore.sh "$saved"
+          expect "both backups are kept" 2 "$(sudo sh -c 'ls backups/*.dump' | wc -l)"
           expect "the owner signs in after the backup was put back" 201 "$(sign_in owner@example.com "$PASSWORD")"
       - name: What the programs said
         if: failure()

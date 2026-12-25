@@ -4,7 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 umask 077
 mkdir -p backups
-name=backups/$(date -u +%Y-%m-%d_%H%M%S)
+now() { date -u +%Y-%m-%d_%H%M%S; }
+name=backups/$(now)
+# Never replace an earlier backup, not even one from the same second.
+while [ -e "$name.dump" ]; do sleep 1; name=backups/$(now); done
 docker compose -f docker-compose.prod.yml --env-file .env.production exec -T postgres \
   pg_dump -U portalflow -Fc portalflow > "$name.partial"
 [ -s "$name.partial" ] || { echo "Backup failed: the file is empty" >&2; exit 1; }
