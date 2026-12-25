@@ -1,6 +1,6 @@
 # Owner guide
 
-For the person who runs the business. No coding needed. Follow the parts in order the first time.
+For the person who runs the business. No coding needed. Follow the parts in order the first time. To look around before you pay for a server, start with the free trial below.
 
 **What you have:** a website where your clients sign up, connect their WhatsApp number, build a chatbot, answer customers, and pay you every month. You control everything from the **Super admin** panel.
 
@@ -11,11 +11,29 @@ For the person who runs the business. No coding needed. Follow the parts in orde
 
 A client never sees another client or your admin panel.
 
+## Try it first, for free
+
+You can use the whole website before you pay for anything. GitHub lends you a computer for it, so your other websites do not get slower. A normal GitHub account includes about 60 hours a month. If you have no payment card saved at GitHub, it stops when they are used up and costs nothing.
+
+1. On a computer, open **[the free trial](https://codespaces.new/customiseremindme-netizen/whatsapp-chatbot/tree/claude/wizardly-franklin-hs1usc?quickstart=1)** and sign in to GitHub.
+2. Press the green button to create the codespace. A page with code opens first. You do not need it, but keep it open.
+3. A second tab opens with your website and shows the progress. If your browser blocks it, allow the pop-up. The first start takes 5 to 10 minutes.
+4. Use the buttons on that page: the website, your super admin panel, a client's panel, and the emails it sends.
+
+Payments, WhatsApp messages and emails are pretend there, so nothing reaches a real person and no money moves. Only you can open the address. Please do not enter real customers.
+
+- **It goes to sleep** after about 30 minutes without use. Open the same link and press **Resume this codespace**. Your changes are still there.
+- **Newer versions** are fetched each time you open it.
+- **When you are done**, open [github.com/codespaces](https://github.com/codespaces) and delete it. GitHub does that by itself after 30 days without use.
+- **If the link does not work**, open your repository on GitHub, choose the branch `claude/wizardly-franklin-hs1usc`, press **Code → Codespaces** and create one there.
+
+The trial cannot receive real WhatsApp messages. For that the website has to be online (Part 1).
+
 ## Part 1. Put the website online
 
 You need:
 
-- A **VPS** (a small Linux server) with Ubuntu, 2 processors and 4 GB memory. Normal shared web hosting cannot run this.
+- A **VPS** (a small Linux server) with Ubuntu, 2 processors and 4 GB memory. Normal shared web hosting cannot run this. A VPS is a computer of its own, so websites on your other hosting do not get slower.
 - A web address for it, such as `app.yourbusiness.com`. In your domain's DNS settings, add an **A record** for `app` that points to the server's IP address.
 - An email account for sending emails, such as a Hostinger mailbox.
 

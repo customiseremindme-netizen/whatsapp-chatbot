@@ -22,7 +22,10 @@ test("a visitor sees prices, signs up, buys a plan and messages, then cancels", 
   ).toBeVisible();
   await expect(page.getByText("₹999", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Pretend to pay" }).click();
-  await expect(page.getByText(/Payment received for STARTER/)).toBeVisible();
+  // The first thing the page says is the result, not that it is still waiting.
+  const answer = page.getByText(/Payment received|Waiting for the payment/);
+  await answer.waitFor();
+  expect(await answer.innerText()).toContain("Payment received for STARTER");
   await expect(
     page.getByRole("heading", { name: "STARTER", exact: true, level: 2 }),
   ).toBeVisible();

@@ -16,7 +16,7 @@ Meta and Razorpay are replaced by local servers through `META_GRAPH_BASE_URL` an
 
 To use an installed browser for the browser tests, set `CHROMIUM_PATH`.
 
-GitHub Actions runs all of this on every push (`.github/workflows/ci.yml`).
+GitHub Actions runs all of this on every push (`.github/workflows/ci.yml`). Two more run when their files change: one installs the website on a clean server (`server.yml`), one starts the free trial as a codespace does (`trial.yml`).
 
 ## Not covered
 

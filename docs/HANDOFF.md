@@ -11,6 +11,7 @@ The owner is not a developer. Read [OWNER_GUIDE.md](OWNER_GUIDE.md) to see the p
 - packages/database: Prisma schema/client factory/migrations/seed. Ten migrations. create-admin.ts makes the first super admin on a server.
 - packages/shared: Zod contracts, flow schemas/validation/templates, admin configuration contracts, and rehearsal.ts, which plays a draft in the browser. A change to the engine needs the same change there. tests/integration/rehearsal.test.ts fails if the two differ.
 - packages/ui: buttons, forms, windows, tables, messages. packages/config: strict compiler defaults.
+- .devcontainer: the free trial in a GitHub codespace. start.sh builds and starts compose.yml. Caddyfile joins everything at one address and repairs the Origin header that GitHub changes. samples.mjs adds sample clients through the API. The start page signs in with the public sample password, so this never belongs on a public address. Its links in OWNER_GUIDE.md and README.md name the branch. After a merge, remove the `/tree/...` part.
 
 All tenant resources have tenant-aware relations. Global platform plans/settings/audits are not tenant-owned. AuthGuard resolves membership from an opaque server-side session; admin guard checks the current database user's platformAdmin flag. No RLS is claimed. Audit actors are historical UUIDs rather than cascading user relations.
 
@@ -53,7 +54,7 @@ API localhost:4000; web localhost:3000; Swagger /api/docs on API; Mailpit localh
 
 ## Deployment
 
-See DEPLOYMENT.md. The production stack was built and run locally in Docker. No public hosting was performed.
+See DEPLOYMENT.md. The production stack was built and run in Docker, here and on GitHub's clean Ubuntu. No public hosting was performed. When the owner has a server, follow "A new server that prepares itself" there and ask the owner for the web address.
 
 ## What to do next
 

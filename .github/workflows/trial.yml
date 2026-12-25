@@ -38,10 +38,10 @@ jobs:
           expect "home page" 200 "$(code -H 'Cookie: trial=1' $site/)"
           expect "mailbox" 200 "$(code $site/emails/)"
           expect "another website cannot sign in" 403 "$(sign_in https://elsewhere.example admin@portalflow.example)"
-          expect "owner signs in from GitHub's address" 200 "$(sign_in https://check-8080.app.github.dev admin@portalflow.example)"
-          expect "owner signs in as GitHub passes it on" 200 "$(sign_in $site admin@portalflow.example)"
+          expect "owner signs in from GitHub's address" 201 "$(sign_in https://check-8080.app.github.dev admin@portalflow.example)"
+          expect "owner signs in as GitHub passes it on" 201 "$(sign_in $site admin@portalflow.example)"
           expect "four sample clients and the owner" 5 "$(curl -s -b cookies $site/api/v1/admin/tenants | jq .total)"
-          expect "client signs in" 200 "$(sign_in $site owner@lotus.example)"
+          expect "client signs in" 201 "$(sign_in $site owner@lotus.example)"
           expect "sample chats" 7 "$(curl -s -b cookies $site/api/v1/conversations | jq .total)"
       - name: What the programs said
         if: failure()

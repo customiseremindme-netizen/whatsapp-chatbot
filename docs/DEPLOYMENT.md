@@ -17,6 +17,17 @@ All services restart by themselves. Logs are limited to 30 MB each. The website,
 
 Answers can be given as variables for an install without questions: `DOMAIN`, `SMTP_USER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_PASSWORD`, `SENDER_NAME`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
 
+### A new server that prepares itself
+
+`infrastructure/server/first-start.sh` does the installation without anyone at the terminal, for example when an assistant sets up the server through the hosting company's API.
+
+1. Fill in `DOMAIN` and save the script as the post-install script. Create the server with Ubuntu 24.04. The script writes to the log of the hosting company, at Hostinger `/post_install.log`.
+2. Add the A record as soon as the server has its IP address. The certificate is requested again by itself until the record works.
+3. The owner opens the server's terminal and runs `cd /opt/whatsapp-chatbot && sudo bash install.sh email`. It asks for the email account and the owner's login, so nobody else sees them.
+4. Allow only ports 22, 80 and 443 in the firewall.
+
+The repository has to be public while the script runs. With a private one, use Part 1 of the [owner guide](OWNER_GUIDE.md).
+
 ### Settings
 
 `.env.production` is created by the installer with a random database password and `ENCRYPTION_KEY`, readable only by the administrator. **Without `ENCRYPTION_KEY` the saved WhatsApp and Razorpay keys cannot be read.** Run `install.sh` again after changing the file. Changing `DOMAIN` rebuilds the website; then press **Check again** on each number and update the webhook in Razorpay.
@@ -50,4 +61,4 @@ Build `infrastructure/docker/Dockerfile` with `--build-arg NEXT_PUBLIC_API_ORIGI
 
 ## What was tested
 
-The full stack was built and run with Docker on one machine with a local certificate: install, admin login, a purchase and a chatbot conversation against stand-ins for Razorpay and Meta, backup, restore, update and a second install. It was also checked that a program cannot change its files, and that the website cannot reach the database. It has not run on a public server with a real domain.
+The full stack was built and run with Docker on one machine with a local certificate: install, admin login, a purchase and a chatbot conversation against stand-ins for Razorpay and Meta, backup, restore, update and a second install. It was also checked that a program cannot change its files, and that the website cannot reach the database. GitHub repeats the installation, a sign-in, a backup and a restore on a clean Ubuntu 24.04 when these files change (`.github/workflows/server.yml`). It has not run on a public server with a real domain.

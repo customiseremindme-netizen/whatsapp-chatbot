@@ -1,0 +1,54 @@
+name: Server installation check
+# Installs the website on a clean Ubuntu 24.04 the way docs/OWNER_GUIDE.md describes,
+# so the day someone buys a server holds no surprises.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "install.sh"
+      - "docker-compose.prod.yml"
+      - "infrastructure/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/server.yml"
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PASSWORD: only-for-this-check-1
+    steps:
+      - uses: actions/checkout@v4
+      - name: A new server prepares itself
+        run: |
+          sudo cp -a . /opt/whatsapp-chatbot
+          time sudo DOMAIN=localhost bash infrastructure/server/first-start.sh 2>&1 | tee prepared.txt
+          grep PREPARED prepared.txt
+      - name: The owner answers the questions
+        working-directory: /opt/whatsapp-chatbot
+        run: time sudo ADMIN_NAME=Owner ADMIN_EMAIL=owner@example.com ADMIN_PASSWORD="$PASSWORD" bash install.sh email
+      - name: Sign in, save a backup and put it back
+        working-directory: /opt/whatsapp-chatbot
+        run: |
+          site=https://localhost
+          sign_in() { # sign_in EMAIL PASSWORD
+            curl -sk -o /dev/null -w '%{http_code}' -c ~/cookies -H "Origin: $site" -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$1\",\"password\":\"$2\"}" $site/api/v1/auth/login
+          }
+          expect() { [ "$2" = "$3" ] && echo "ok: $1" || { echo "$1: expected $2, got $3"; exit 1; }; }
+          code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
+          expect "home page" 200 "$(code $site/)"
+          expect "prices" 200 "$(code $site/pricing)"
+          expect "the sample login does not exist here" 401 "$(sign_in admin@portalflow.example 'LocalPortalFlow!2026')"
+          expect "the owner signs in" 201 "$(sign_in owner@example.com "$PASSWORD")"
+          expect "the super admin panel answers" 200 "$(code -b ~/cookies $site/api/v1/admin/tenants)"
+          expect "nightly backup is planned" 1 "$(grep -c backup.sh /etc/cron.d/portalflow-backup)"
+          sudo bash infrastructure/server/backup.sh
+          saved=$(sudo sh -c 'ls backups/*.dump' | head -1)
+          sudo CONFIRM=restore bash infrastructure/server/restore.sh "$saved"
+          expect "the owner signs in after the backup was put back" 201 "$(sign_in owner@example.com "$PASSWORD")"
+      - name: What the programs said
+        if: failure()
+        working-directory: /opt/whatsapp-chatbot
+        run: sudo docker compose -f docker-compose.prod.yml --env-file .env.production logs --tail 60

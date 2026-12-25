@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CheckoutRecord } from "@portalflow/shared";
 import { Alert, Button, Card, Loading, Notice } from "@portalflow/ui";
 import { Amounts } from "../../../../components/amounts";
@@ -9,7 +9,8 @@ import { useAction } from "../../../../components/parts";
 import { api, post } from "../../../../lib/api";
 /** Stands in for the payment company until its keys are saved. The server refuses it in production. */
 export default function TestPayment() {
-  const router = useRouter();
+  const router = useRouter(),
+    client = useQueryClient();
   const [id, setId] = useState<string | null>(null);
   const { busy, run, problem } = useAction("billing", "subscription");
   useEffect(() => {
@@ -22,7 +23,12 @@ export default function TestPayment() {
   });
   const finish = (succeed: boolean) =>
     run(async () => {
-      await post(`/billing/checkout/${id}/test-payment`, { succeed });
+      const done = await post<CheckoutRecord>(
+        `/billing/checkout/${id}/test-payment`,
+        { succeed },
+      );
+      // Without this the next page would first show the old answer: still waiting.
+      client.setQueryData(["checkout", id], done);
       router.push(`/dashboard/billing?checkout=${id}`);
     });
   const order = checkout.data;
